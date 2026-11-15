@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Settings › Sauvegarde: "Tout effacer et repartir de zéro" (confirmation word, safety copy kept) to import a new budget file.
+- CSV import help no longer mentions the removed payer and split columns.
+
 ## 0.2.0
 
 - Joint account only: every expense is paid from the joint account. Payer, split modes, balance between the two people and

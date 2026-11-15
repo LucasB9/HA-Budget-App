@@ -43,9 +43,34 @@ function RestoreSheet({ text, summary, onClose }: { text: string; summary: strin
   );
 }
 
+function ResetSheet({ onClose }: { onClose: () => void }): JSX.Element {
+  const [word, setWord] = useState('');
+  const reset = useAction(() => api.post('/reset', { confirm: 'EFFACER' }), { success: 'Données effacées', onSuccess: onClose });
+  return (
+    <Sheet title="Tout effacer ?" onClose={onClose}>
+      <div className="stack">
+        <div className="banner banner-bad">
+          Budget, dépenses, épargne et récaps sont supprimés, et l'app revient à l'écran de bienvenue pour importer un fichier de budget.
+          Une copie de la base actuelle est conservée dans le dossier de données de l'app.
+        </div>
+        <Field label="Tapez EFFACER pour confirmer">
+          <input className="input" value={word} onChange={(e) => setWord(e.target.value)} autoCapitalize="characters" />
+        </Field>
+        <button className="btn btn-danger btn-block" disabled={word !== 'EFFACER' || reset.isPending} onClick={() => reset.mutate(undefined)}>
+          Tout effacer
+        </button>
+        <button className="btn btn-ghost btn-block" onClick={onClose}>
+          Annuler
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 function BackupCard(): JSX.Element {
   const toast = useToast();
   const [pending, setPending] = useState<{ text: string; summary: string } | null>(null);
+  const [resetting, setResetting] = useState(false);
 
   const onFile = async (file: File | undefined): Promise<void> => {
     if (!file) return;
@@ -77,6 +102,10 @@ function BackupCard(): JSX.Element {
         <input type="file" accept="application/json,.json" onChange={(e) => void onFile(e.target.files?.[0])} />
       </Field>
       {pending ? <RestoreSheet text={pending.text} summary={pending.summary} onClose={() => setPending(null)} /> : null}
+      <button className="btn btn-danger btn-block" onClick={() => setResetting(true)}>
+        Tout effacer et repartir de zéro
+      </button>
+      {resetting ? <ResetSheet onClose={() => setResetting(false)} /> : null}
     </div>
   );
 }
@@ -170,10 +199,10 @@ function CsvCard(): JSX.Element {
           Épargne (CSV)
         </a>
       </div>
-      <CsvImport kind="expenses" label="Importer des dépenses" columns="date;montant;categorie (+ sous_ligne;paye_par;repartition;tags;note)" />
+      <CsvImport kind="expenses" label="Importer des dépenses" columns="date;montant;categorie (+ sous_ligne;tags;note)" />
       <CsvImport kind="savings" label="Importer de l'épargne" columns="compte;mois;versement (+ solde;note)" />
       <p className="muted small">
-        Répartition : <em>revenus</em>, <em>50/50</em>, <em>100% Prénom</em> ou <em>60/40</em>. Les catégories et comptes doivent déjà exister.
+        Les catégories et comptes doivent déjà exister.
       </p>
     </div>
   );

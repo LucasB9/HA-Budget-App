@@ -99,3 +99,12 @@ export function restoreBackup(db: Db, backup: Backup, dbPath: string): RestoreRe
   })();
   return { rows, safetyCopy };
 }
+
+/** Empties every table (a restore of nothing), so the app goes back to its first-run setup. */
+export function resetDatabase(db: Db, dbPath: string): RestoreResult {
+  return restoreBackup(
+    db,
+    { format: BACKUP_FORMAT, version: 1, schemaVersion: schemaVersion(db), exportedAt: nowIso(), tables: {} },
+    dbPath,
+  );
+}

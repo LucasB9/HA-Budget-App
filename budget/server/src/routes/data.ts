@@ -3,10 +3,11 @@ import { z } from 'zod';
 import { monthKeySchema } from '@budget/shared';
 import type { AppContext } from '../context.js';
 import { actorOf, parse } from '../http.js';
-import { backupSchema, exportBackup, restoreBackup } from '../services/backup.js';
+import { backupSchema, exportBackup, resetDatabase, restoreBackup } from '../services/backup.js';
 import { exportExpensesCsv, exportSavingsCsv, importExpensesCsv, importSavingsCsv } from '../services/data-csv.js';
 
 const restoreSchema = z.object({ confirm: z.literal('RESTAURER'), backup: backupSchema });
+const resetSchema = z.object({ confirm: z.literal('EFFACER') });
 
 function dateStamp(ctx: AppContext): string {
   return ctx.now().toISOString().slice(0, 10);
@@ -28,6 +29,11 @@ export function dataRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.post('/api/backup/restore', { bodyLimit: 64 * 1024 * 1024 }, async (req) => {
     const { backup } = parse(restoreSchema, req.body);
     return restoreBackup(db, backup, ctx.config.dbPath);
+  });
+
+  app.post('/api/reset', async (req) => {
+    parse(resetSchema, req.body);
+    return resetDatabase(db, ctx.config.dbPath);
   });
 
   app.get('/api/export/expenses.csv', async (req, reply) => {

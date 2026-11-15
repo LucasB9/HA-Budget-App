@@ -9,7 +9,7 @@ import { migrations } from './db/migrations.js';
 import { exportBackup, restoreBackup, type Backup } from './services/backup.js';
 import { formatCsv, normalizeName, parseAmountCents, parseCsv, parseDateFlexible } from './services/csv.js';
 import type { ImportReport } from './services/data-csv.js';
-import { api, categoryByName, createTestEnv, expenseBody, seedExample, type TestEnv } from './test-helpers.js';
+import { api, categoryByName, createTestEnv, expenseBody, loadExampleSeed, seedExample, type TestEnv } from './test-helpers.js';
 
 async function setup(): Promise<TestEnv> {
   const env = createTestEnv();
@@ -161,6 +161,19 @@ describe('JSON backup and restore', () => {
     expect((await api(env, 'POST', '/api/backup/restore', { confirm: 'RESTAURER', backup: older })).status).toBe(200);
     const [expense] = (await api<ExpenseDto[]>(env, 'GET', '/api/expenses?q=ancien')).body;
     expect(expense).toMatchObject({ amountCents: 4200 });
+  });
+
+  it('erases everything on reset, so the budget file can be imported again', async () => {
+    const env = await setup();
+    const food = await categoryByName(env, 'Courses');
+    await api(env, 'POST', '/api/expenses', expenseBody({ categoryId: food.id }));
+
+    expect((await api(env, 'POST', '/api/reset', { confirm: 'oui' })).status).toBe(400);
+    expect((await api<{ needsSetup: boolean }>(env, 'GET', '/api/session')).body.needsSetup).toBe(false);
+
+    expect((await api(env, 'POST', '/api/reset', { confirm: 'EFFACER' })).status).toBe(200);
+    expect((await api<{ needsSetup: boolean }>(env, 'GET', '/api/session')).body.needsSetup).toBe(true);
+    expect((await api(env, 'POST', '/api/setup/seed', loadExampleSeed())).status).toBe(201);
   });
 
   it('writes a safety copy of the database before replacing it', () => {

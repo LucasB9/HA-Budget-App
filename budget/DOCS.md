@@ -111,5 +111,7 @@ N'ouvrez ce port que sur votre réseau privé (Tailscale), pas sur Internet.
 - La base SQLite est dans `/data` de l'app : elle est incluse dans les **sauvegardes Home Assistant**.
 - **Réglages › Sauvegarde complète** télécharge un fichier JSON et permet de le restaurer (confirmation requise ; une copie de la base
   actuelle est conservée avant le remplacement).
+- **Réglages › Tout effacer et repartir de zéro** vide la base (copie de sécurité conservée) et ramène à l'écran de bienvenue,
+  pour importer un nouveau fichier de budget JSON.
 - **Réglages › Export et import CSV** : dépenses et épargne, séparateur `;`, montants avec virgule. L'import vérifie tout le fichier
   et n'écrit rien s'il contient une erreur (les lignes fautives sont listées).
