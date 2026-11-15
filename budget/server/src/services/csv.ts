@@ -105,7 +105,7 @@ export interface CsvTable {
 export function toTable(rows: string[][]): CsvTable {
   const [head, ...body] = rows;
   if (!head) return { header: [], rows: [] };
-  const header = head.map((h) => normalizeName(h).replace(/\s+/g, '_'));
+  const header = head.map((h) => normalizeName(h).replace(/[\s-]+/g, '_'));
   return {
     header,
     rows: body.map((cells, i) => ({

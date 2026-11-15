@@ -233,7 +233,8 @@ describe('expenses CSV', () => {
     expect(res.body).toMatchObject({ imported: 2, errors: [] });
     const list = (await api<ExpenseDto[]>(env, 'GET', '/api/expenses?month=2026-10')).body.filter((e) => !e.auto);
     expect(list.find((e) => e.amountCents === 123450)).toMatchObject({ tags: ['a', 'b'], note: 'en lot', date: '2026-10-05' });
-    expect(list.find((e) => e.amountCents === 999)).toMatchObject({ date: '2026-10-06' });
+    const pets = await categoryByName(env, 'Animaux');
+    expect(list.find((e) => e.amountCents === 999)?.subcategoryId).toBe(pets.subcategories.find((s) => s.name === 'Vétérinaire')?.id);
   });
 
   it('reports every bad line and imports nothing', async () => {
