@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type {
   ApiError,
-  BalanceDto,
   CategoryDto,
   DashboardCategory,
   DashboardDto,
   ExpenseDto,
   MonthDto,
-  SettlementDto,
   TransferDto,
 } from '@budget/shared';
 import { api, catalog, categoryByName, createTestEnv, expenseBody, seedExample, type TestEnv } from './test-helpers.js';
@@ -30,7 +28,7 @@ async function cat(env: TestEnv, name: string, month = '2026-10'): Promise<Dashb
 
 async function spend(env: TestEnv, categoryName: string, amountCents: number, date = '2026-10-15', extra: object = {}): Promise<ExpenseDto> {
   const c = await categoryByName(env, categoryName);
-  const res = await api<ExpenseDto>(env, 'POST', '/api/expenses', expenseBody({ categoryId: c.id, payerId: 'p1', amountCents, date, ...extra }));
+  const res = await api<ExpenseDto>(env, 'POST', '/api/expenses', expenseBody({ categoryId: c.id, amountCents, date, ...extra }));
   if (res.status !== 201) throw new Error(JSON.stringify(res.body));
   return res.body;
 }
@@ -72,7 +70,7 @@ describe('monthly budget', () => {
   it('counts "Imprévus" expenses so they can be reassigned later', async () => {
     const env = await setup();
     const imprevus = (await catalog(env)).flatMap((g) => g.categories).find((c) => c.isSystem);
-    await api(env, 'POST', '/api/expenses', expenseBody({ categoryId: imprevus?.id ?? '', payerId: 'p1', amountCents: 2500 }));
+    await api(env, 'POST', '/api/expenses', expenseBody({ categoryId: imprevus?.id ?? '', amountCents: 2500 }));
     const d = await dash(env);
     expect(d.imprevusCount).toBe(1);
     expect(d.imprevusCents).toBe(2500);
@@ -279,7 +277,7 @@ describe('category management', () => {
     await spend(env, 'Loisirs', 2000);
     expect((await api(env, 'PATCH', `/api/categories/${fun.id}`, { archived: true })).status).toBe(200);
 
-    const rejected = await api<ApiError>(env, 'POST', '/api/expenses', expenseBody({ categoryId: fun.id, payerId: 'p1' }));
+    const rejected = await api<ApiError>(env, 'POST', '/api/expenses', expenseBody({ categoryId: fun.id }));
     expect(rejected.body.error).toBe('category_archived');
 
     const history = (await api<ExpenseDto[]>(env, 'GET', `/api/expenses?categoryId=${fun.id}`)).body;
@@ -295,7 +293,7 @@ describe('category management', () => {
     const fun = await categoryByName(env, 'Loisirs');
     const e = await spend(env, 'Loisirs', 2000);
     await api(env, 'PATCH', `/api/categories/${fun.id}`, { archived: true });
-    const res = await api(env, 'PUT', `/api/expenses/${e.id}`, expenseBody({ categoryId: fun.id, payerId: 'p1', amountCents: 2500 }));
+    const res = await api(env, 'PUT', `/api/expenses/${e.id}`, expenseBody({ categoryId: fun.id, amountCents: 2500 }));
     expect(res.status).toBe(200);
   });
 
@@ -332,13 +330,25 @@ describe('category management', () => {
   });
 });
 
-describe('income ratio frozen per month', () => {
-  it('does not rewrite a month when incomes change, until it is recalculated', async () => {
+// The example seed: Alex (p1) earns 3000, Sam (p2) earns 1000 => 75% / 25%, for a 2410 € planned budget.
+describe('deposits on the joint account', () => {
+  it('splits the planned budget by the frozen income ratio', async () => {
     const env = await setup();
-    const e = await spend(env, 'Courses', 10000, '2026-10-15', { splitMode: 'income' });
-    expect(e.shares).toEqual({ p1: 7500, p2: 2500 });
-    const equal = await spend(env, 'Courses', 10000, '2026-10-16', { splitMode: 'equal' });
+    const month = (await api<MonthDto>(env, 'GET', '/api/months/2026-10')).body;
+    expect(month.plannedCents).toBe(241000);
+    expect(month.deposits).toEqual({ p1: 180750, p2: 60250 });
+  });
 
+  it('follows a budget change of the month', async () => {
+    const env = await setup();
+    const food = await categoryByName(env, 'Courses');
+    await api(env, 'PUT', '/api/months/2026-10/lines', { categoryId: food.id, plannedCents: 44000 });
+    const month = (await api<MonthDto>(env, 'GET', '/api/months/2026-10')).body;
+    expect(month.deposits).toEqual({ p1: 183750, p2: 61250 });
+  });
+
+  it('does not change a month when incomes change, until it is recalculated', async () => {
+    const env = await setup();
     const changed = await api<MonthDto>(env, 'PUT', '/api/months/2026-10/incomes', {
       incomes: [
         { personId: 'p1', amountCents: 200000 },
@@ -347,20 +357,16 @@ describe('income ratio frozen per month', () => {
     });
     expect(changed.body.ratio.p1).toBeCloseTo(0.75); // still frozen
     expect(changed.body.ratioStale).toBe(true);
-    expect((await api<ExpenseDto>(env, 'GET', `/api/expenses/${e.id}`)).body.shares).toEqual({ p1: 7500, p2: 2500 });
+    expect(changed.body.deposits).toEqual({ p1: 180750, p2: 60250 });
 
-    const recalc = await api<{ month: MonthDto; updatedExpenses: number }>(env, 'POST', '/api/months/2026-10/recalculate');
-    expect(recalc.body.month.ratio.p1).toBeCloseTo(0.5);
-    expect(recalc.body.month.ratioStale).toBe(false);
-    expect((await api<ExpenseDto>(env, 'GET', `/api/expenses/${e.id}`)).body.shares).toEqual({ p1: 5000, p2: 5000 });
-    expect((await api<ExpenseDto>(env, 'GET', `/api/expenses/${equal.id}`)).body.shares).toEqual({ p1: 5000, p2: 5000 });
-    // 5 fixed expenses were also split on income: they are recomputed too
-    expect(recalc.body.updatedExpenses).toBeGreaterThanOrEqual(2);
+    const recalc = await api<MonthDto>(env, 'POST', '/api/months/2026-10/recalculate');
+    expect(recalc.body.ratio.p1).toBeCloseTo(0.5);
+    expect(recalc.body.ratioStale).toBe(false);
+    expect(recalc.body.deposits).toEqual({ p1: 120500, p2: 120500 });
   });
 
   it('keeps past months intact when a later month starts with other incomes', async () => {
     const env = await setup();
-    const e = await spend(env, 'Courses', 10000);
     await api(env, 'PUT', '/api/months/2026-10/incomes', {
       incomes: [
         { personId: 'p1', amountCents: 100000 },
@@ -371,22 +377,9 @@ describe('income ratio frozen per month', () => {
 
     const nov = (await api<MonthDto>(env, 'GET', '/api/months/2026-11')).body;
     expect(nov.ratio.p1).toBeCloseTo(0.25); // copied incomes, frozen at creation
+    expect(nov.deposits).toEqual({ p1: 60250, p2: 180750 });
     const oct = (await api<MonthDto>(env, 'GET', '/api/months/2026-10')).body;
     expect(oct.ratio.p1).toBeCloseTo(0.75);
-    expect((await api<ExpenseDto>(env, 'GET', `/api/expenses/${e.id}`)).body.shares).toEqual({ p1: 7500, p2: 2500 });
-  });
-
-  it('uses the new month ratio for the fixed expenses generated for it', async () => {
-    const env = await setup();
-    await api(env, 'PUT', '/api/months/2026-10/incomes', {
-      incomes: [
-        { personId: 'p1', amountCents: 100000 },
-        { personId: 'p2', amountCents: 300000 },
-      ],
-    });
-    await advanceTo(env, '2026-11-02');
-    const [rent] = (await api<ExpenseDto[]>(env, 'GET', '/api/expenses?month=2026-11&q=Loyer')).body;
-    expect(rent?.shares).toEqual({ p1: 25000, p2: 75000 });
   });
 
   it('falls back to the previous month ratio when no income is entered', async () => {
@@ -405,125 +398,9 @@ describe('income ratio frozen per month', () => {
 
   it('splits 50/50 when no income was ever entered', async () => {
     const env = createTestEnv();
-    const seed = { version: 1, people: [{ name: 'A', monthlyIncome: 0 }, { name: 'B', monthlyIncome: 0 }], groups: [{ name: 'G', categories: [{ name: 'C', amount: 10, type: 'variable' }] }] };
+    const seed = { version: 1, people: [{ name: 'A', monthlyIncome: 0 }, { name: 'B', monthlyIncome: 0 }], groups: [{ name: 'G', categories: [{ name: 'C', amount: 10.01, type: 'variable' }] }] };
     expect((await api(env, 'POST', '/api/setup/seed', seed)).status).toBe(201);
-    const c = await categoryByName(env, 'C');
-    const e = await api<ExpenseDto>(env, 'POST', '/api/expenses', expenseBody({ categoryId: c.id, payerId: 'p1', amountCents: 1001 }));
-    expect(e.body.shares).toEqual({ p1: 501, p2: 500 });
-  });
-});
-
-/** Confirms every pending fixed expense, as the household would do during the month. */
-async function confirmAllPending(env: TestEnv): Promise<void> {
-  const pending = (await api<ExpenseDto[]>(env, 'GET', '/api/expenses?status=pending')).body;
-  for (const e of pending) await api(env, 'POST', `/api/expenses/${e.id}/confirm`, {});
-}
-
-describe('balance and settlements', () => {
-  it('leaves pending expenses out of the balance and reports them separately', async () => {
-    const env = await setup();
-    const b = (await api<BalanceDto>(env, 'GET', '/api/balance?month=2026-10')).body;
-    expect(b.monthBalance.debt).toBeNull();
-    expect(b.overallBalance.debt).toBeNull();
-    expect(b.pendingCount).toBe(5);
-    expect(b.pendingCents).toBe(100000 + 5000 + 10000 + 2000 + 1000);
-    expect(b.monthPaid.p1).toBe(0);
-
-    await confirmAllPending(env);
-    const after = (await api<BalanceDto>(env, 'GET', '/api/balance?month=2026-10')).body;
-    expect(after.pendingCount).toBe(0);
-    expect(after.monthBalance.debt).toEqual({ debtorId: 'p2', creditorId: 'p1', amountCents: 27000 });
-  });
-
-  it('shows who owes whom for the month and overall', async () => {
-    const env = await setup();
-    await confirmAllPending(env);
-    await spend(env, 'Courses', 10000, '2026-10-15', { splitMode: 'equal' });
-    const b = (await api<BalanceDto>(env, 'GET', '/api/balance?month=2026-10')).body;
-    // the pending fixed expenses (paid by p1, split on income) add to what p2 owes: 5000 + 27000
-    expect(b.monthBalance.debt).toEqual({ debtorId: 'p2', creditorId: 'p1', amountCents: 32000 });
-    expect(b.overallBalance.debt?.amountCents).toBe(32000);
-    expect(b.ratio.p1).toBeCloseTo(0.75);
-  });
-
-  it('ignores personal expenses paid by the person who bears them', async () => {
-    const env = await setup();
-    await confirmAllPending(env);
-    await spend(env, 'Courses', 5000, '2026-10-15', { splitMode: 'single', singleId: 'p1' });
-    const without = (await api<BalanceDto>(env, 'GET', '/api/balance?month=2026-10')).body;
-    expect(without.monthBalance.debt?.amountCents).toBe(27000);
-  });
-
-  it('charges the other person when one pays for the other', async () => {
-    const env = await setup();
-    await confirmAllPending(env);
-    await spend(env, 'Courses', 5000, '2026-10-15', { splitMode: 'single', singleId: 'p2' });
-    const b = (await api<BalanceDto>(env, 'GET', '/api/balance?month=2026-10')).body;
-    expect(b.monthBalance.debt?.amountCents).toBe(32000);
-  });
-
-  it('records a reimbursement and keeps a history', async () => {
-    const env = await setup();
-    await confirmAllPending(env);
-    const before = (await api<BalanceDto>(env, 'GET', '/api/balance?month=2026-10')).body;
-    const owed = before.overallBalance.debt?.amountCents ?? 0;
-
-    const res = await api<SettlementDto>(env, 'POST', '/api/settlements', { date: '2026-10-20', fromId: 'p2', toId: 'p1', amountCents: 10000, note: 'virement' });
-    expect(res.status).toBe(201);
-    const partial = (await api<BalanceDto>(env, 'GET', '/api/balance?month=2026-10')).body;
-    expect(partial.overallBalance.debt?.amountCents).toBe(owed - 10000);
-    expect(partial.settlements).toHaveLength(1);
-
-    await api(env, 'POST', '/api/settlements', { date: '2026-10-21', fromId: 'p2', toId: 'p1', amountCents: owed - 10000 });
-    const settled = (await api<BalanceDto>(env, 'GET', '/api/balance?month=2026-10')).body;
-    expect(settled.overallBalance.debt).toBeNull();
-    expect(settled.settlements.map((s) => s.date)).toEqual(['2026-10-21', '2026-10-20']);
-  });
-
-  it('flips the debt when someone over-reimburses', async () => {
-    const env = await setup();
-    await confirmAllPending(env);
-    const owed = ((await api<BalanceDto>(env, 'GET', '/api/balance?month=2026-10')).body.overallBalance.debt?.amountCents ?? 0);
-    await api(env, 'POST', '/api/settlements', { date: '2026-10-20', fromId: 'p2', toId: 'p1', amountCents: owed + 500 });
-    const b = (await api<BalanceDto>(env, 'GET', '/api/balance?month=2026-10')).body;
-    expect(b.overallBalance.debt).toEqual({ debtorId: 'p1', creditorId: 'p2', amountCents: 500 });
-  });
-
-  it('cancels a reimbursement', async () => {
-    const env = await setup();
-    await confirmAllPending(env);
-    const s = (await api<SettlementDto>(env, 'POST', '/api/settlements', { date: '2026-10-20', fromId: 'p2', toId: 'p1', amountCents: 10000 })).body;
-    expect((await api(env, 'DELETE', `/api/settlements/${s.id}`)).status).toBe(204);
-    expect((await api<BalanceDto>(env, 'GET', '/api/balance?month=2026-10')).body.settlements).toHaveLength(0);
-    expect((await api(env, 'DELETE', `/api/settlements/${s.id}`)).status).toBe(404);
-  });
-
-  it('separates the month balance from the overall one', async () => {
-    const env = await setup();
-    await confirmAllPending(env);
-    await spend(env, 'Courses', 10000, '2026-09-10', { splitMode: 'equal' });
-    const b = (await api<BalanceDto>(env, 'GET', '/api/balance?month=2026-10')).body;
-    expect(b.monthBalance.debt?.amountCents).toBe(27000);
-    expect(b.overallBalance.debt?.amountCents).toBe(27000 + 5000);
-  });
-
-  it('reports what each person paid and bears in the month', async () => {
-    const env = await setup();
-    await confirmAllPending(env);
-    await spend(env, 'Courses', 10000, '2026-10-15', { splitMode: 'equal' });
-    const b = (await api<BalanceDto>(env, 'GET', '/api/balance?month=2026-10')).body;
-    // fixed expenses (1000 + 50 + 100 + 20 + 10 euros, all paid by p1) plus the new 100 euros
-    expect(b.monthPaid.p1).toBe(128000);
-    expect(b.monthPaid.p2).toBe(0);
-  });
-
-  it.each([
-    ['the same person on both sides', { fromId: 'p1', toId: 'p1', amountCents: 100 }],
-    ['a zero amount', { fromId: 'p2', toId: 'p1', amountCents: 0 }],
-    ['an unknown person', { fromId: 'p2', toId: 'zzz', amountCents: 100 }],
-  ])('rejects a settlement with %s', async (_label, body) => {
-    const env = await setup();
-    const res = await api(env, 'POST', '/api/settlements', { date: '2026-10-20', ...body });
-    expect(res.status).toBe(400);
+    const month = (await api<MonthDto>(env, 'GET', '/api/months/2026-10')).body;
+    expect(month.deposits).toEqual({ p1: 501, p2: 500 });
   });
 });

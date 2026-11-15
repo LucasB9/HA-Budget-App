@@ -4,8 +4,8 @@ Budget de foyer partagé pour deux personnes, empaqueté comme **app Home Assist
 Mobile-first, en français, léger (conçu pour un Home Assistant Green).
 
 - **Budget mensuel** par groupe › catégorie › sous-ligne, avec report (rollover), provisions et virements d'enveloppes.
-- **Dépenses « à la Tricount »** : qui a payé, répartition selon les revenus (ratio figé par mois), 50/50, 100 % une personne ou personnalisée.
-- **Solde** entre vous deux, remboursements et historique ; dépenses fixes créées automatiquement et « à confirmer ».
+- **Dépenses du compte commun** : toutes payées depuis le compte commun ; dépenses fixes créées automatiquement et « à confirmer ».
+- **Versements** : ce que chacun verse sur le compte commun, le budget prévu réparti selon les revenus (ratio figé par mois).
 - **Épargne** : comptes, versements, soldes de fin de mois, objectifs, taux d'épargne, graphiques.
 - **Récap mensuel par IA** (API Anthropic, données agrégées uniquement).
 - Sauvegarde/restauration JSON, export/import CSV, capteurs Home Assistant, endpoint pour Raccourcis iOS.
@@ -99,17 +99,17 @@ budget/
   scripts/                 bundle du serveur, faux Ingress de développement
 ```
 
-- **Argent en centimes entiers**, jamais de flottants. Un split somme toujours exactement au montant (le centime restant va au payeur).
+- **Argent en centimes entiers**, jamais de flottants. Une répartition somme toujours exactement au montant (le centime restant va à la première personne).
 - **Ingress** : en production, seules les requêtes venant du Supervisor (`172.30.32.2`) sont acceptées ; l'utilisateur HA est lu dans
   `X-Remote-User-*` (sinon sélecteur « Qui es-tu ? »). Les URLs du front sont relatives (`<base href>` injecté depuis `X-Ingress-Path`).
 - **Modèle de données** : `people`, `settings`, `groups › categories › subcategories`, `months` (+ `month_incomes`, `month_weights` figés,
-  `budget_lines`), `envelope_transfers`, `expenses` (+ `expense_shares`, `tags`), `fixed_generated`, `settlements`,
+  `budget_lines`), `envelope_transfers`, `expenses` (+ `tags`), `fixed_generated`,
   `savings_accounts` / `savings_entries`, `recaps`. Migrations dans `server/src/db/migrations.ts` (ne jamais modifier une migration publiée).
 
 ### Décisions de conception à connaître
 
-- **Ratio figé** : le ratio « selon les revenus » est calculé à la création du mois ; sans revenu saisi, on reprend celui du mois précédent.
+- **Ratio figé** : le ratio « selon les revenus » (qui fixe les versements) est calculé à la création du mois ; sans revenu saisi, on reprend celui du mois précédent.
 - **Report** : `rollover` ne reporte que le non-dépensé ; les provisions reportent leur solde, même négatif.
-- **Dépenses « à confirmer »** : comptées dans le budget, **exclues du solde** (le payeur est une hypothèse).
+- **Dépenses « à confirmer »** : comptées dans le budget, à confirmer avec le montant réel.
 - **Mois créés implicitement** (dépense antidatée) : pas de génération de dépenses fixes ; seuls le mois courant et les mois créés explicitement en ont.
 - **Récap IA** : seules des données agrégées partent chez Anthropic ; modèle par défaut `claude-opus-5-5`.

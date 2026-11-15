@@ -52,7 +52,6 @@ export function matchHaUser(people: readonly PersonDto[], names: (string | null)
 // ------------------------------------------------------------------ settings
 
 const DEFAULT_SETTINGS: Settings = {
-  defaultSplitMode: 'income',
   autoRecap: false,
   savingsGoalCents: null,
   savingsGoalDate: null,

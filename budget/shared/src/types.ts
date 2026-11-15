@@ -1,8 +1,7 @@
 import type { BudgetStatus, CategoryKind } from './budget.js';
-import type { Debt } from './balance.js';
 import type { Cents } from './money.js';
 import type { Settings } from './schemas.js';
-import type { PersonId, SplitMode } from './split.js';
+import type { PersonId } from './split.js';
 
 // DTOs shared by the API and the web client. All money values are integer cents.
 
@@ -39,8 +38,6 @@ export interface SubcategoryDto {
   position: number;
 }
 
-export type DefaultSplit = 'income' | 'equal' | 'personal';
-
 export interface CategoryDto {
   id: string;
   groupId: string;
@@ -50,8 +47,6 @@ export interface CategoryDto {
   plannedCents: Cents;
   rollover: boolean;
   fixedDay: number;
-  defaultPayerId: PersonId | null;
-  defaultSplit: DefaultSplit;
   archived: boolean;
   isSystem: boolean;
   position: number;
@@ -81,6 +76,10 @@ export interface MonthDto {
   ratio: Record<PersonId, number>;
   /** True when the current incomes would produce a different ratio than the frozen one. */
   ratioStale: boolean;
+  /** Month's planned budget, all categories. */
+  plannedCents: Cents;
+  /** What each person deposits on the joint account: the planned budget split by the frozen ratio. */
+  deposits: Record<PersonId, Cents>;
 }
 
 export interface ExpenseDto {
@@ -90,11 +89,6 @@ export interface ExpenseDto {
   amountCents: Cents;
   categoryId: string;
   subcategoryId: string | null;
-  payerId: PersonId;
-  splitMode: SplitMode;
-  singleId: PersonId | null;
-  customBp: Record<PersonId, number> | null;
-  shares: Record<PersonId, Cents>;
   tags: string[];
   note: string;
   status: 'confirmed' | 'pending';
@@ -177,36 +171,6 @@ export interface DashboardDto {
   imprevusCount: number;
   imprevusCents: Cents;
   pendingCount: number;
-}
-
-export interface BalanceSummary {
-  net: Record<PersonId, Cents>;
-  debt: Debt | null;
-}
-
-export interface SettlementDto {
-  id: string;
-  date: string;
-  fromId: PersonId;
-  toId: PersonId;
-  amountCents: Cents;
-  note: string;
-  createdAt: string;
-}
-
-export interface BalanceDto {
-  month: string;
-  /** Ratio frozen for the requested month. */
-  ratio: Record<PersonId, number>;
-  monthBalance: BalanceSummary;
-  overallBalance: BalanceSummary;
-  /** "À confirmer" expenses of the month: they are excluded from every balance until confirmed. */
-  pendingCount: number;
-  pendingCents: Cents;
-  /** Amount each person actually paid / bore in the month (confirmed expenses only). */
-  monthPaid: Record<PersonId, Cents>;
-  monthShare: Record<PersonId, Cents>;
-  settlements: SettlementDto[];
 }
 
 export interface TagSummaryRow {

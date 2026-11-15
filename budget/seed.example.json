@@ -10,7 +10,6 @@
       "monthlyIncome": 1000
     }
   ],
-  "defaultSplitMode": "income",
   "groups": [
     {
       "name": "Logement",
@@ -69,9 +68,7 @@
         {
           "name": "Mutuelle Alex",
           "amount": 100,
-          "type": "fixed",
-          "payer": "Alex",
-          "split": "personal"
+          "type": "fixed"
         }
       ]
     },

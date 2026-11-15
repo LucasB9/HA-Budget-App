@@ -24,13 +24,6 @@ cards:
         icon: mdi:wallet
       - entity: sensor.budget_projected
         name: Projection de fin de mois
-      - entity: sensor.budget_balance_owed
-        name: Solde à rembourser
-      - type: attribute
-        entity: sensor.budget_balance_owed
-        attribute: summary
-        name: Entre vous deux
-        icon: mdi:account-switch
       - entity: sensor.budget_pending_expenses
         name: Dépenses fixes à confirmer
       - entity: sensor.budget_savings_rate

@@ -33,7 +33,7 @@ export function Month(): JSX.Element {
       }),
     { success: 'Revenus enregistrés' },
   );
-  const recalc = useAction(() => api.post<{ updatedExpenses: number }>(`/months/${month}/recalculate`), {
+  const recalc = useAction(() => api.post(`/months/${month}/recalculate`), {
     success: 'Ratio recalculé',
   });
   const removeTransfer = useAction((id: string) => api.delete(`/months/${month}/transfers/${id}`), { success: 'Virement supprimé' });
@@ -46,7 +46,7 @@ export function Month(): JSX.Element {
   return (
     <div className="page">
       <div className="page-head">
-        <h1 className="page-title">Revenus</h1>
+        <h1 className="page-title">Versements</h1>
         <MonthSwitcher month={month} onChange={setMonth} />
       </div>
 
@@ -90,7 +90,7 @@ export function Month(): JSX.Element {
           </div>
 
           <div className="card stack">
-            <span className="card-title">Répartition « selon les revenus »</span>
+            <span className="card-title">Versements sur le compte commun</span>
             <div className="split-bar" aria-hidden="true">
               <span style={{ width: `${(dto.ratio[first.id] ?? 0.5) * 100}%` }} />
               <span style={{ width: `${(dto.ratio[second.id] ?? 0.5) * 100}%` }} />
@@ -103,8 +103,17 @@ export function Month(): JSX.Element {
                 {second.name} <strong className="num">{formatPercent(dto.ratio[second.id] ?? 0)}</strong>
               </span>
             </div>
+            <div className="list">
+              {people.map((p) => (
+                <div key={p.id} className="spread" style={{ padding: '10px 0' }}>
+                  <span>{p.name} verse</span>
+                  <Money cents={dto.deposits[p.id] ?? 0} />
+                </div>
+              ))}
+            </div>
             <p className="muted small">
-              Ce ratio est figé à la création du mois : modifier les revenus ne réécrit pas les soldes passés.
+              Budget prévu du mois (<Money cents={dto.plannedCents} />) réparti selon les revenus. Ce ratio est figé à la
+              création du mois : modifier les revenus ne change pas les mois passés.
             </p>
             {dto.ratioStale ? (
               <>
@@ -151,7 +160,7 @@ export function Month(): JSX.Element {
       {confirmRecalc ? (
         <ConfirmSheet
           title="Recalculer ce mois ?"
-          message="Le ratio du mois est recalculé à partir des revenus saisis, et la part de chaque dépense « selon les revenus » de ce mois est recalculée. Les soldes de ce mois changeront. Les autres répartitions (50/50, 100 %, perso) ne bougent pas."
+          message="Le ratio du mois est recalculé à partir des revenus saisis : les versements de ce mois changeront."
           confirmLabel="Recalculer"
           onConfirm={() => recalc.mutate(undefined)}
           onClose={() => setConfirmRecalc(false)}

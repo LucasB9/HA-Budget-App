@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Cents, CategoryDto, DefaultSplit, GroupDto, SubcategoryDto } from '@budget/shared';
+import type { Cents, CategoryDto, GroupDto, SubcategoryDto } from '@budget/shared';
 import { ConfirmSheet, Field, Money, MoneyInput, Segmented, Sheet } from '../components/ui';
 import { api } from '../lib/api';
 import { useApp } from '../lib/app-context';
@@ -159,15 +159,13 @@ function MergeSheet({ cat, onClose }: { cat: CategoryDto; onClose: () => void })
 }
 
 function CategorySheet({ cat, groupId, onClose }: { cat: CategoryDto | null; groupId: string | null; onClose: () => void }): JSX.Element {
-  const { catalog, people } = useApp();
+  const { catalog } = useApp();
   const [name, setName] = useState(cat?.name ?? '');
   const [group, setGroup] = useState(cat?.groupId ?? groupId ?? catalog[0]?.id ?? '');
   const [kind, setKind] = useState<Kind>(cat && cat.kind !== 'system' ? cat.kind : 'variable');
   const [planned, setPlanned] = useState<Cents | null>(cat?.plannedCents ?? 0);
   const [rollover, setRollover] = useState(cat?.rollover ?? false);
   const [day, setDay] = useState(String(cat?.fixedDay ?? 1));
-  const [payer, setPayer] = useState<string>(cat?.defaultPayerId ?? people[0]?.id ?? '');
-  const [split, setSplit] = useState<DefaultSplit>(cat?.defaultSplit ?? 'income');
   const [subSheet, setSubSheet] = useState<{ sub: SubcategoryDto | null } | null>(null);
   const [mergeOpen, setMergeOpen] = useState(false);
 
@@ -184,8 +182,6 @@ function CategorySheet({ cat, groupId, onClose }: { cat: CategoryDto | null; gro
         plannedCents: hasSubs ? undefined : (planned ?? 0),
         rollover,
         fixedDay: Math.min(31, Math.max(1, Number(day) || 1)),
-        defaultPayerId: payer || null,
-        defaultSplit: split,
       };
       return cat ? api.patch(`/categories/${cat.id}`, body) : api.post('/categories', body);
     },
@@ -245,25 +241,9 @@ function CategorySheet({ cat, groupId, onClose }: { cat: CategoryDto | null; gro
             ) : null}
             {kind === 'provision' ? <p className="muted small">Une provision s'accumule de mois en mois jusqu'à ce qu'elle soit dépensée.</p> : null}
             {kind === 'fixed' ? (
-              <>
-                <Field label="Jour de création de la dépense (1–31)">
-                  <input className="input" inputMode="numeric" value={day} onChange={(e) => setDay(e.target.value)} />
-                </Field>
-                <Field label="Payée par" group>
-                  <Segmented value={payer} onChange={setPayer} options={people.map((p) => ({ value: p.id, label: p.name }))} />
-                </Field>
-                <Field label="Répartition" group>
-                  <Segmented
-                    value={split}
-                    onChange={setSplit}
-                    options={[
-                      { value: 'income', label: 'Revenus' },
-                      { value: 'equal', label: '50/50' },
-                      { value: 'personal', label: '100 % payeur' },
-                    ]}
-                  />
-                </Field>
-              </>
+              <Field label="Jour de création de la dépense (1–31)">
+                <input className="input" inputMode="numeric" value={day} onChange={(e) => setDay(e.target.value)} />
+              </Field>
             ) : null}
           </>
         ) : null}

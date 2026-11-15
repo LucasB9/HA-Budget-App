@@ -1,4 +1,5 @@
 import {
+  allocate,
   ratioFromWeights,
   resolveMonthWeights,
   type Cents,
@@ -200,12 +201,19 @@ export function getMonthDto(db: Db, month: MonthKey): MonthDto {
   requireMonth(db, month);
   const ids = personIds(db);
   const weights = getWeights(db, month);
+  const ratio = ratioFromWeights(weights, ids);
+  const { planned } = db
+    .prepare('SELECT COALESCE(SUM(planned_cents), 0) AS planned FROM budget_lines WHERE month = ?')
+    .get(month) as { planned: number };
   return {
     month,
     incomes: getIncomes(db, month),
     weights,
-    ratio: ratioFromWeights(weights, ids),
+    ratio,
     ratioStale: !sameRatio(weights, weightsFromIncomes(db, month)),
+    plannedCents: planned,
+    // ratio always has a positive total (equal split fallback), unlike raw weights.
+    deposits: allocate(planned, ratio, ids, ids[0] as string),
   };
 }
 
@@ -228,7 +236,7 @@ export function updateIncomes(
   })();
 }
 
-/** Re-freezes the month's weights from its current incomes. Share recomputation is done by the caller. */
+/** Re-freezes the month's weights from its current incomes. */
 export function refreezeWeights(db: Db, month: MonthKey): Record<string, number> {
   requireMonth(db, month);
   const weights = weightsFromIncomes(db, month);

@@ -186,7 +186,7 @@ function IntegrationsCard(): JSX.Element {
       <span className="card-title">Home Assistant et Raccourcis</span>
       <p className="small">
         <strong>Capteurs :</strong>{' '}
-        {session.inHomeAssistant ? 'publiés (sensor.budget_remaining, _spent, _balance_owed, _savings_rate, _pending_expenses).' : 'actifs uniquement une fois installée comme app Home Assistant.'}
+        {session.inHomeAssistant ? 'publiés (sensor.budget_remaining, _spent, _savings_rate, _pending_expenses).' : 'actifs uniquement une fois installée comme app Home Assistant.'}
       </p>
       <p className="small">
         <strong>Raccourci iOS :</strong>{' '}

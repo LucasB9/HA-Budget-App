@@ -7,7 +7,6 @@ export const centsSchema = z.number().int().min(0).max(1_000_000_000);
 export const idSchema = z.string().min(1).max(64);
 
 export const categoryKindSchema = z.enum(['fixed', 'variable', 'provision', 'system']);
-export const splitModeSchema = z.enum(['income', 'equal', 'single', 'custom']);
 
 // ---------------------------------------------------------------- seed (amounts in euros)
 
@@ -23,7 +22,6 @@ export const seedSchema = z.object({
       }),
     )
     .length(2),
-  defaultSplitMode: z.enum(['income', 'equal']).default('income'),
   groups: z
     .array(
       z.object({
@@ -36,10 +34,6 @@ export const seedSchema = z.object({
             rollover: z.boolean().default(false),
             /** Day of the month a fixed expense is created (1-31). */
             day: z.number().int().min(1).max(31).default(1),
-            /** Person name who pays this fixed expense by default. */
-            payer: z.string().min(1).max(40).optional(),
-            /** `personal` means 100% for the payer. */
-            split: z.enum(['income', 'equal', 'personal']).optional(),
             sublines: z
               .array(z.object({ name: z.string().min(1).max(80), amount: euroAmountSchema }))
               .optional(),
@@ -63,7 +57,6 @@ export type Seed = z.infer<typeof seedSchema>;
 // ---------------------------------------------------------------- settings
 
 export const settingsSchema = z.object({
-  defaultSplitMode: z.enum(['income', 'equal']),
   autoRecap: z.boolean(),
   savingsGoalCents: centsSchema.nullable(),
   savingsGoalDate: isoDateSchema.nullable(),
@@ -97,8 +90,6 @@ export const categoryCreateSchema = z.object({
   plannedCents: centsSchema.default(0),
   rollover: z.boolean().default(false),
   fixedDay: z.number().int().min(1).max(31).default(1),
-  defaultPayerId: idSchema.nullable().optional(),
-  defaultSplit: z.enum(['income', 'equal', 'personal']).default('income'),
 });
 export const categoryUpdateSchema = z.object({
   groupId: idSchema.optional(),
@@ -107,8 +98,6 @@ export const categoryUpdateSchema = z.object({
   plannedCents: centsSchema.optional(),
   rollover: z.boolean().optional(),
   fixedDay: z.number().int().min(1).max(31).optional(),
-  defaultPayerId: idSchema.nullable().optional(),
-  defaultSplit: z.enum(['income', 'equal', 'personal']).optional(),
   archived: z.boolean().optional(),
 });
 
@@ -157,39 +146,20 @@ export const transferCreateSchema = z
 
 const tagNameSchema = z.string().trim().min(1).max(40);
 
-export const expenseInputSchema = z
-  .object({
-    date: isoDateSchema,
-    amountCents: centsSchema.refine((n) => n > 0, 'Amount must be positive'),
-    categoryId: idSchema,
-    subcategoryId: idSchema.nullable().default(null),
-    payerId: idSchema,
-    splitMode: splitModeSchema.default('income'),
-    /** For `single`: the person bearing the expense. */
-    singleId: idSchema.nullable().default(null),
-    /** For `custom`: basis points per person id, summing to 10000. */
-    customBp: z.record(idSchema, z.number().int().min(0).max(10000)).nullable().default(null),
-    tags: z.array(tagNameSchema).max(10).default([]),
-    note: z.string().max(500).default(''),
-  })
-  .superRefine((e, ctx) => {
-    if (e.splitMode === 'single' && !e.singleId) {
-      ctx.addIssue({ code: 'custom', path: ['singleId'], message: 'singleId required' });
-    }
-    if (e.splitMode === 'custom') {
-      const total = Object.values(e.customBp ?? {}).reduce((a, b) => a + b, 0);
-      if (total !== 10000) {
-        ctx.addIssue({ code: 'custom', path: ['customBp'], message: 'Percentages must sum to 100%' });
-      }
-    }
-  });
+export const expenseInputSchema = z.object({
+  date: isoDateSchema,
+  amountCents: centsSchema.refine((n) => n > 0, 'Amount must be positive'),
+  categoryId: idSchema,
+  subcategoryId: idSchema.nullable().default(null),
+  tags: z.array(tagNameSchema).max(10).default([]),
+  note: z.string().max(500).default(''),
+});
 export type ExpenseInput = z.infer<typeof expenseInputSchema>;
 
 export const expenseQuerySchema = z.object({
   month: monthKeySchema.optional(),
   categoryId: idSchema.optional(),
   tag: z.string().max(40).optional(),
-  personId: idSchema.optional(),
   q: z.string().max(100).optional(),
   status: z.enum(['confirmed', 'pending']).optional(),
 });
@@ -197,18 +167,6 @@ export const expenseQuerySchema = z.object({
 export const confirmExpenseSchema = z.object({
   amountCents: centsSchema.refine((n) => n > 0).optional(),
 });
-
-// ---------------------------------------------------------------- settlements
-
-export const settlementCreateSchema = z
-  .object({
-    date: isoDateSchema,
-    fromId: idSchema,
-    toId: idSchema,
-    amountCents: centsSchema.refine((n) => n > 0, 'Amount must be positive'),
-    note: z.string().max(200).default(''),
-  })
-  .refine((s) => s.fromId !== s.toId, 'Payer and receiver must differ');
 
 // ---------------------------------------------------------------- savings
 

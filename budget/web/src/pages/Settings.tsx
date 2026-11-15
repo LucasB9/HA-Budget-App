@@ -47,20 +47,6 @@ export function Settings(): JSX.Element {
       </div>
 
       <div className="card stack">
-        <span className="card-title">Répartition par défaut</span>
-        <Segmented
-          label="Répartition par défaut"
-          value={session.settings.defaultSplitMode}
-          onChange={(v) => patchSettings.mutate({ defaultSplitMode: v })}
-          options={[
-            { value: 'income', label: 'Selon les revenus' },
-            { value: 'equal', label: '50/50' },
-          ]}
-        />
-        <p className="muted small">Modifiable à chaque dépense. Les dépenses existantes ne changent pas.</p>
-      </div>
-
-      <div className="card stack">
         <span className="card-title">Récap IA</span>
         {session.aiConfigured ? (
           <p className="muted small">Clé API Anthropic configurée dans les options de l'app Home Assistant.</p>

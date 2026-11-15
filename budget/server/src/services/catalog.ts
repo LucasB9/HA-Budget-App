@@ -1,4 +1,4 @@
-import type { CategoryDto, DefaultSplit, GroupDto, SubcategoryDto } from '@budget/shared';
+import type { CategoryDto, GroupDto, SubcategoryDto } from '@budget/shared';
 import type { CategoryKind } from '@budget/shared';
 import { newId, type Db } from '../db/connection.js';
 import { badRequest, conflict, notFound } from '../errors.js';
@@ -18,8 +18,6 @@ interface CategoryRow {
   planned_cents: number;
   rollover: number;
   fixed_day: number;
-  default_payer_id: string | null;
-  default_split: DefaultSplit;
   archived: number;
   is_system: number;
   position: number;
@@ -76,8 +74,6 @@ export function getCatalog(db: Db): GroupDto[] {
           plannedCents: active.length > 0 ? active.reduce((sum, s) => sum + s.plannedCents, 0) : c.planned_cents,
           rollover: c.rollover === 1,
           fixedDay: c.fixed_day,
-          defaultPayerId: c.default_payer_id,
-          defaultSplit: c.default_split,
           archived: c.archived === 1,
           isSystem: c.is_system === 1,
           position: c.position,
@@ -128,8 +124,6 @@ export interface CategoryCreate {
   plannedCents: number;
   rollover: boolean;
   fixedDay: number;
-  defaultPayerId?: string | null | undefined;
-  defaultSplit: DefaultSplit;
 }
 
 export function createCategory(db: Db, input: CategoryCreate): string {
@@ -138,8 +132,8 @@ export function createCategory(db: Db, input: CategoryCreate): string {
   }
   const id = newId();
   db.prepare(
-    `INSERT INTO categories (id, group_id, name, kind, planned_cents, rollover, fixed_day, default_payer_id, default_split, position)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO categories (id, group_id, name, kind, planned_cents, rollover, fixed_day, position)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     input.groupId,
@@ -148,8 +142,6 @@ export function createCategory(db: Db, input: CategoryCreate): string {
     input.plannedCents,
     input.rollover ? 1 : 0,
     input.fixedDay,
-    input.defaultPayerId ?? null,
-    input.defaultSplit,
     nextPosition(db, 'categories', 'WHERE group_id = ?', input.groupId),
   );
   return id;
@@ -162,8 +154,6 @@ export interface CategoryPatch {
   plannedCents?: number | undefined;
   rollover?: boolean | undefined;
   fixedDay?: number | undefined;
-  defaultPayerId?: string | null | undefined;
-  defaultSplit?: DefaultSplit | undefined;
   archived?: boolean | undefined;
 }
 
@@ -177,7 +167,7 @@ export function updateCategory(db: Db, id: string, patch: CategoryPatch): void {
   }
   db.prepare(
     `UPDATE categories SET group_id = ?, name = ?, kind = ?, planned_cents = ?, rollover = ?, fixed_day = ?,
-       default_payer_id = ?, default_split = ?, archived = ? WHERE id = ?`,
+       archived = ? WHERE id = ?`,
   ).run(
     patch.groupId ?? row.group_id,
     patch.name?.trim() ?? row.name,
@@ -185,8 +175,6 @@ export function updateCategory(db: Db, id: string, patch: CategoryPatch): void {
     patch.plannedCents ?? row.planned_cents,
     patch.rollover === undefined ? row.rollover : patch.rollover ? 1 : 0,
     patch.fixedDay ?? row.fixed_day,
-    patch.defaultPayerId === undefined ? row.default_payer_id : patch.defaultPayerId,
-    patch.defaultSplit ?? row.default_split,
     patch.archived === undefined ? row.archived : patch.archived ? 1 : 0,
     id,
   );

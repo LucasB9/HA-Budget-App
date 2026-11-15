@@ -9,7 +9,6 @@ interface AppState {
   /** The person using the app, from the HA user or the local "Qui es-tu ?" choice. */
   me: PersonDto | null;
   setMe: (id: string) => void;
-  personName: (id: string | null | undefined) => string;
   catalog: GroupDto[];
   categoryName: (id: string, subId?: string | null) => string;
   categoryLabel: (id: string, subId?: string | null) => string;
@@ -41,7 +40,6 @@ export function AppProvider({ session, children }: { session: SessionDto; childr
         storePerson(id);
         setStoredMe(id);
       },
-      personName: (id) => people.find((p) => p.id === id)?.name ?? '—',
       catalog,
       categoryName,
       categoryLabel: (id, subId) => {

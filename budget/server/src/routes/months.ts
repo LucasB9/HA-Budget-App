@@ -9,12 +9,12 @@ import {
 import { thisMonth, type AppContext } from '../context.js';
 import { parse } from '../http.js';
 import { buildDashboard } from '../services/dashboard.js';
-import { recalculateMonth } from '../services/expenses.js';
 import { generateFixedExpenses } from '../services/fixed.js';
 import {
   ensureMonth,
   getMonthDto,
   listMonthKeys,
+  refreezeWeights,
   setBudgetLine,
   updateIncomes,
 } from '../services/months.js';
@@ -47,8 +47,8 @@ export function monthRoutes(app: FastifyInstance, ctx: AppContext): void {
 
   app.post<{ Params: { month: string } }>('/api/months/:month/recalculate', async (req) => {
     const month = monthParam(req);
-    const { updated } = recalculateMonth(db, month);
-    return { month: getMonthDto(db, month), updatedExpenses: updated };
+    refreezeWeights(db, month);
+    return getMonthDto(db, month);
   });
 
   app.put<{ Params: { month: string } }>('/api/months/:month/lines', async (req) => {

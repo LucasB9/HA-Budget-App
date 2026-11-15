@@ -1,6 +1,6 @@
 # Household Budget
 
-Budget de foyer partagé pour deux personnes : budget mensuel, dépenses « à la Tricount », épargne et récap mensuel par IA.
+Budget de foyer partagé pour deux personnes : budget mensuel, dépenses du compte commun, versements de chacun, épargne et récap mensuel par IA.
 L'app s'ouvre depuis la barre latérale de Home Assistant (entrée **Budget**) et fonctionne aussi à distance via Tailscale.
 
 ## Premier lancement
@@ -18,12 +18,11 @@ commités dans le dépôt Git : gardez-les dans un fichier local (par exemple `s
 {
   "version": 1,
   "people": [{ "name": "Alex", "monthlyIncome": 3000 }, { "name": "Sam", "monthlyIncome": 1000 }],
-  "defaultSplitMode": "income",
   "groups": [
     {
       "name": "Logement",
       "categories": [
-        { "name": "Loyer", "amount": 1000, "type": "fixed", "day": 1, "payer": "Alex" },
+        { "name": "Loyer", "amount": 1000, "type": "fixed", "day": 1 },
         { "name": "Chauffage", "amount": 100, "type": "variable" }
       ]
     }
@@ -33,19 +32,18 @@ commités dans le dépôt Git : gardez-les dans un fichier local (par exemple `s
 
 - `type` : `fixed` (dépense récurrente créée automatiquement), `variable` (enveloppe suivie par vos dépenses) ou `provision` (somme mise de côté chaque mois pour un coût annuel).
 - `rollover: true` reporte le non-dépensé d'une catégorie variable au mois suivant. Les provisions s'accumulent toujours.
-- `sublines` découpe une catégorie (leur somme doit égaler `amount`). `payer` et `split` (`income`, `equal`, `personal`) règlent les dépenses fixes.
+- `sublines` découpe une catégorie (leur somme doit égaler `amount`). `day` est le jour de création d'une dépense fixe (1 par défaut).
+- `monthlyIncome` sert au ratio des versements sur le compte commun.
 
 ## Comment ça marche
 
 - **Budget** : chaque catégorie affiche budget, dépensé et reste, avec une alerte douce au-dessus de 80 % et à 100 %.
   Les dépenses fixes et les provisions n'alertent que lorsqu'elles sont dépassées.
-- **Dépenses** : ajout en quelques secondes (montant, catégorie, payeur). Répartition par défaut selon les revenus ;
-  50/50, 100 % pour une personne ou pourcentages personnalisés possibles à chaque dépense.
+- **Dépenses** : toutes payées depuis le compte commun. Ajout en quelques secondes (montant, catégorie, date).
+- **Versements** : ce que chacun verse sur le compte commun = budget prévu du mois × ratio selon les revenus.
 - **Ratio selon les revenus** : calculé à partir des revenus du mois et **figé** à la création du mois. Modifier les revenus
-  ne réécrit jamais les soldes passés ; pour le mois en cours, l'action « Recalculer ce mois » (avec confirmation) met tout à jour.
-- **Dépenses fixes** : créées à leur jour du mois, « à confirmer ». Confirmez-les avec le montant réel. Tant qu'elles sont
-  « à confirmer », elles comptent dans le budget mais **pas dans le solde** entre vous deux.
-- **Solde** : qui doit combien à qui (ce mois-ci et au total), remboursements et historique.
+  ne change jamais les mois passés ; pour le mois en cours, l'action « Recalculer ce mois » (avec confirmation) met à jour les versements.
+- **Dépenses fixes** : créées à leur jour du mois, « à confirmer ». Confirmez-les avec le montant réel.
 - **Virements d'enveloppes** : déplacez du budget d'une catégorie à une autre pour un mois ; l'historique est conservé.
 - **Imprévus** : catégorie intégrée pour ce qui ne rentre nulle part ; un badge rappelle de reclasser ces dépenses.
 - **Épargne** : comptes (PEA, livret, assurance-vie…), versement du mois, solde de fin de mois, objectifs, taux d'épargne.
@@ -61,8 +59,8 @@ commités dans le dépôt Git : gardez-les dans un fichier local (par exemple `s
 ## Récap IA
 
 « Générer le récap » (écran **Plus › Récap IA**) envoie à l'API Anthropic uniquement des données **agrégées** : budget et dépensé par
-catégorie, comparaison avec les mois précédents, dépenses notables avec leurs notes et tags, mouvements d'épargne et équilibre entre
-vous deux. Aucun numéro de compte ni coordonnée bancaire. Le bouton « Voir les données envoyées » affiche exactement ce qui part.
+catégorie, comparaison avec les mois précédents, dépenses notables avec leurs notes et tags, mouvements d'épargne et versements de
+chacun sur le compte commun. Aucun numéro de compte ni coordonnée bancaire. Le bouton « Voir les données envoyées » affiche exactement ce qui part.
 Le récap est enregistré ; l'historique reste consultable. Coût : de l'ordre de quelques centimes par récap.
 
 Dans **Réglages**, vous pouvez activer la génération automatique du récap du mois écoulé, dans les premiers jours du mois.
@@ -77,7 +75,6 @@ L'app publie ces capteurs pour vos tableaux de bord et notifications (mis à jou
 | `sensor.budget_spent` | dépensé ce mois-ci (€) |
 | `sensor.budget_spent_percent` | part du budget consommée (%) |
 | `sensor.budget_projected` | projection de fin de mois (€) |
-| `sensor.budget_balance_owed` | montant à rembourser entre vous (attributs `debtor`, `creditor`, `summary`) |
 | `sensor.budget_pending_expenses` | nombre de dépenses fixes à confirmer |
 | `sensor.budget_over_budget_categories` | nombre de catégories dépassées (attribut `categories`) |
 | `sensor.budget_savings_rate` | taux d'épargne du mois (%) |
@@ -87,7 +84,7 @@ Ces états ne survivent pas à un redémarrage de Home Assistant : ils réappara
 ### Carte « vue d'ensemble » pour un dashboard
 
 Le fichier [`dashboard-card.yaml`](dashboard-card.yaml) contient une carte prête à l'emploi (jauge du budget consommé, reste à dépenser,
-projection, solde entre vous, dépenses à confirmer, taux d'épargne, et une alerte quand une catégorie dépasse son budget).
+projection, dépenses à confirmer, taux d'épargne, et une alerte quand une catégorie dépasse son budget).
 Elle n'utilise que des cartes intégrées. Dans un dashboard : **⋮ → Modifier → Ajouter une carte → Manuel**, puis collez son contenu.
 
 ## Raccourci iOS (ajout rapide)
@@ -99,12 +96,12 @@ Elle n'utilise que des cartes intégrées. Dans un dashboard : **⋮ → Modifie
    - Méthode : `POST`, en-tête `Authorization: Bearer <votre jeton>`, corps JSON :
 
    ```json
-   { "amount": "42,50", "category": "Courses", "payer": "Sam", "note": "marché" }
+   { "amount": "42,50", "category": "Courses", "note": "marché" }
    ```
 
-`amount` accepte `42,50`. `category` et `payer` sont reconnus par leur nom (casse et accents ignorés) ; une catégorie inconnue
-classe la dépense en **Imprévus**. Champs facultatifs : `date` (`2026-10-31` ou `31/10/2026`), `tags`, `split` (`income`, `equal`, `personal`).
-`GET /api/shortcut/options` renvoie les catégories et prénoms pour construire un menu.
+`amount` accepte `42,50`. `category` est reconnue par son nom (casse et accents ignorés) ; une catégorie inconnue
+classe la dépense en **Imprévus**. Champs facultatifs : `date` (`2026-10-31` ou `31/10/2026`), `tags`.
+`GET /api/shortcut/options` renvoie les catégories pour construire un menu.
 
 Ce port n'expose que cet endpoint : tout le reste de l'app refuse les connexions qui ne passent pas par Home Assistant.
 N'ouvrez ce port que sur votre réseau privé (Tailscale), pas sur Internet.

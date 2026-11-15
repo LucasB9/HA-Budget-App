@@ -5,7 +5,7 @@ import { badRequest, conflict } from '../errors.js';
 import { createCategory, createGroup, createSubcategory, ensureSystemCategory } from './catalog.js';
 import { generateFixedExpenses } from './fixed.js';
 import { ensureMonth } from './months.js';
-import { listPeople, updateSettings } from './people.js';
+import { listPeople } from './people.js';
 
 export interface SeedResult {
   groups: number;
@@ -27,12 +27,6 @@ export function importSeed(ctx: AppContext, seed: Seed): SeedResult {
 
   const names = seed.people.map((p) => p.name.trim().toLowerCase());
   if (new Set(names).size !== names.length) throw badRequest('The two people must have different names');
-  const resolvePerson = (name: string | undefined, fallbackId: string, people: { id: string; name: string }[]): string => {
-    if (!name) return fallbackId;
-    const match = people.find((p) => p.name.toLowerCase() === name.trim().toLowerCase());
-    if (!match) throw badRequest(`Unknown payer in seed: ${name}`);
-    return match.id;
-  };
 
   const result: SeedResult = { groups: 0, categories: 0, subLines: 0, plannedCents: 0 };
 
@@ -43,9 +37,6 @@ export function importSeed(ctx: AppContext, seed: Seed): SeedResult {
     } else {
       seed.people.forEach((p, i) => db.prepare('UPDATE people SET name = ? WHERE id = ?').run(p.name.trim(), `p${i + 1}`));
     }
-    const people = listPeople(db);
-    const firstPerson = people[0]?.id as string;
-    updateSettings(db, { defaultSplitMode: seed.defaultSplitMode });
 
     for (const group of seed.groups) {
       const groupId = createGroup(db, group.name);
@@ -62,8 +53,6 @@ export function importSeed(ctx: AppContext, seed: Seed): SeedResult {
           plannedCents: eurosToCents(cat.amount),
           rollover: cat.rollover,
           fixedDay: cat.day,
-          defaultPayerId: resolvePerson(cat.payer, firstPerson, people),
-          defaultSplit: cat.split ?? seed.defaultSplitMode,
         });
         result.categories += 1;
         result.plannedCents += eurosToCents(cat.amount);

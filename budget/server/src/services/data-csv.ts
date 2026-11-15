@@ -1,4 +1,4 @@
-import { isIsoDate, isMonthKey, type ExpenseInput, type PersonDto } from '@budget/shared';
+import { isIsoDate, isMonthKey, type ExpenseInput } from '@budget/shared';
 import type { AppContext } from '../context.js';
 import { HttpError } from '../errors.js';
 import { getCatalog } from './catalog.js';
@@ -12,7 +12,6 @@ import {
   toTable,
 } from './csv.js';
 import { createExpense, listExpenses } from './expenses.js';
-import { getSettings, listPeople } from './people.js';
 import { upsertEntry } from './savings.js';
 
 export interface ImportReport {
@@ -44,20 +43,9 @@ function tableFrom(text: string, required: string[]): ReturnType<typeof toTable>
 
 // ------------------------------------------------------------------ expenses
 
-function splitLabel(e: { splitMode: string; customBp: Record<string, number> | null; singleId: string | null }, people: PersonDto[]): string {
-  if (e.splitMode === 'income') return 'revenus';
-  if (e.splitMode === 'equal') return '50/50';
-  if (e.splitMode === 'single') return `100% ${people.find((p) => p.id === e.singleId)?.name ?? ''}`.trim();
-  const first = people[0];
-  const share = first ? (e.customBp?.[first.id] ?? 5000) / 100 : 50;
-  return `${share}/${100 - share}`;
-}
-
 export function exportExpensesCsv(ctx: AppContext, month?: string): string {
-  const people = listPeople(ctx.db);
-  const names = new Map(people.map((p) => [p.id, p.name]));
   const categories = new Map(getCatalog(ctx.db).flatMap((g) => g.categories.map((c) => [c.id, c] as const)));
-  const rows: string[][] = [['date', 'montant', 'categorie', 'sous_ligne', 'paye_par', 'repartition', 'tags', 'note', 'statut']];
+  const rows: string[][] = [['date', 'montant', 'categorie', 'sous_ligne', 'tags', 'note', 'statut']];
   for (const e of listExpenses(ctx.db, month ? { month } : {}, 1_000_000).reverse()) {
     const cat = categories.get(e.categoryId);
     rows.push([
@@ -65,8 +53,6 @@ export function exportExpensesCsv(ctx: AppContext, month?: string): string {
       formatAmountCsv(e.amountCents),
       cat?.name ?? '',
       cat?.subcategories.find((s) => s.id === e.subcategoryId)?.name ?? '',
-      names.get(e.payerId) ?? '',
-      splitLabel(e, people),
       e.tags.join('|'),
       e.note,
       e.status === 'pending' ? 'à confirmer' : 'confirmée',
@@ -75,37 +61,14 @@ export function exportExpensesCsv(ctx: AppContext, month?: string): string {
   return formatCsv(rows);
 }
 
-function parseSplit(raw: string, people: PersonDto[], fallback: 'income' | 'equal'): Pick<ExpenseInput, 'splitMode' | 'singleId' | 'customBp'> | string {
-  const value = normalizeName(raw);
-  if (value === '') return { splitMode: fallback, singleId: null, customBp: null };
-  if (['revenus', 'income', 'prorata', 'au prorata'].includes(value)) return { splitMode: 'income', singleId: null, customBp: null };
-  if (['50/50', '50-50', 'equal', 'egal', 'moitie'].includes(value)) return { splitMode: 'equal', singleId: null, customBp: null };
-
-  const single = /^(?:100\s*%|perso|personnel)[\s:]+(.+)$/.exec(value);
-  if (single) {
-    const person = people.find((p) => normalizeName(p.name) === single[1]);
-    return person ? { splitMode: 'single', singleId: person.id, customBp: null } : `Personne inconnue dans la répartition : ${raw}`;
-  }
-  const pct = /^(\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)$/.exec(value);
-  if (pct && people.length === 2) {
-    const a = Math.round(Number((pct[1] as string).replace(',', '.')) * 100);
-    const b = Math.round(Number((pct[2] as string).replace(',', '.')) * 100);
-    if (a + b !== 10000) return `Les pourcentages doivent faire 100 % : ${raw}`;
-    return { splitMode: 'custom', singleId: null, customBp: { [(people[0] as PersonDto).id]: a, [(people[1] as PersonDto).id]: b } };
-  }
-  return `Répartition non reconnue : ${raw} (revenus, 50/50, 100% Prénom ou 60/40)`;
-}
-
 /**
  * Imports expenses. All-or-nothing: if any row is invalid nothing is written and every problem is
  * reported with its line number, so the file can be fixed and retried.
  */
 export function importExpensesCsv(ctx: AppContext, text: string, opts: { dryRun: boolean; createdBy: string | null }): ImportReport {
   const { db } = ctx;
-  const people = listPeople(db);
   const table = tableFrom(text, ['date', 'montant', 'categorie']);
   const catalog = getCatalog(db).flatMap((g) => g.categories.filter((c) => !c.archived));
-  const defaultSplit = getSettings(db).defaultSplitMode;
 
   const errors: ImportReport['errors'] = [];
   const parsed: { line: number; input: ExpenseInput }[] = [];
@@ -141,17 +104,6 @@ export function importExpensesCsv(ctx: AppContext, text: string, opts: { dryRun:
       }
       subcategoryId = sub.id;
     }
-    const payerName = values.paye_par ?? '';
-    const payer = payerName ? people.find((p) => normalizeName(p.name) === normalizeName(payerName)) : people[0];
-    if (!payer) {
-      fail(`Payeur inconnu : « ${payerName} »`);
-      continue;
-    }
-    const split = parseSplit(values.repartition ?? '', people, defaultSplit);
-    if (typeof split === 'string') {
-      fail(split);
-      continue;
-    }
     parsed.push({
       line,
       input: {
@@ -159,8 +111,6 @@ export function importExpensesCsv(ctx: AppContext, text: string, opts: { dryRun:
         amountCents: amount,
         categoryId: category.id,
         subcategoryId,
-        payerId: payer.id,
-        ...split,
         tags: (values.tags ?? '').split(/[|,]/).map((t) => t.trim()).filter(Boolean),
         note: values.note ?? '',
       },

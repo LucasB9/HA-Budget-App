@@ -24,14 +24,26 @@ export function openDatabase(path: string): Db {
   return db;
 }
 
+/**
+ * Foreign keys are off while migrating so a table can be rebuilt (create new, copy, drop old, rename)
+ * without cascading deletes; integrity is checked before each migration commits.
+ */
 export function migrate(db: Db): void {
   const current = db.pragma('user_version', { simple: true }) as number;
-  for (const migration of migrations) {
-    if (migration.version <= current) continue;
-    const apply = db.transaction(() => {
-      db.exec(migration.sql);
-      db.pragma(`user_version = ${migration.version}`);
-    });
-    apply();
+  const foreignKeys = db.pragma('foreign_keys', { simple: true }) as number;
+  db.pragma('foreign_keys = OFF');
+  try {
+    for (const migration of migrations) {
+      if (migration.version <= current) continue;
+      const apply = db.transaction(() => {
+        db.exec(migration.sql);
+        const violations = db.pragma('foreign_key_check') as unknown[];
+        if (violations.length > 0) throw new Error(`Migration ${migration.version} broke foreign keys`);
+        db.pragma(`user_version = ${migration.version}`);
+      });
+      apply();
+    }
+  } finally {
+    db.pragma(`foreign_keys = ${foreignKeys ? 'ON' : 'OFF'}`);
   }
 }

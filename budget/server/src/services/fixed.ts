@@ -11,8 +11,6 @@ interface FixedLine {
   subcategory_id: string | null;
   planned_cents: number;
   fixed_day: number;
-  default_payer_id: string | null;
-  default_split: 'income' | 'equal' | 'personal';
 }
 
 /**
@@ -21,15 +19,13 @@ interface FixedLine {
  */
 export function generateFixedExpenses(ctx: AppContext): number {
   const { db } = ctx;
-  const people = listPeople(db);
-  if (people.length === 0) return 0;
+  if (listPeople(db).length === 0) return 0;
   const todayIso = today(ctx);
   const current = thisMonth(ctx);
-  const firstPerson = people[0]?.id as string;
 
   const lines = db
     .prepare(
-      `SELECT l.month, l.category_id, l.subcategory_id, l.planned_cents, c.fixed_day, c.default_payer_id, c.default_split
+      `SELECT l.month, l.category_id, l.subcategory_id, l.planned_cents, c.fixed_day
        FROM budget_lines l
        JOIN categories c ON c.id = l.category_id
        JOIN months m ON m.month = l.month
@@ -53,7 +49,6 @@ export function generateFixedExpenses(ctx: AppContext): number {
       const subKey = line.subcategory_id ?? '';
       if (seen.get(line.month, line.category_id, subKey)) continue;
 
-      const payerId = line.default_payer_id ?? firstPerson;
       createExpense(
         db,
         {
@@ -61,10 +56,6 @@ export function generateFixedExpenses(ctx: AppContext): number {
           amountCents: line.planned_cents,
           categoryId: line.category_id,
           subcategoryId: line.subcategory_id,
-          payerId,
-          splitMode: line.default_split === 'personal' ? 'single' : line.default_split,
-          singleId: line.default_split === 'personal' ? payerId : null,
-          customBp: null,
           tags: [],
           note: '',
         },

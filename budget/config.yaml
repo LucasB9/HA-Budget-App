@@ -1,7 +1,7 @@
 name: Household Budget
-version: "0.1.1"
+version: "0.2.0"
 slug: household_budget
-description: Budget de foyer partagé (dépenses à la Tricount, épargne, récap IA mensuel)
+description: Budget de foyer partagé (compte commun, épargne, récap IA mensuel)
 url: https://github.com/LucasB9/HA-Budget-App
 arch:
   - aarch64

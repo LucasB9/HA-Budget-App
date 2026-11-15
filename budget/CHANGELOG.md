@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+
+- Joint account only: every expense is paid from the joint account. Payer, split modes, balance between the two people and
+  settlements are removed (database migration: existing settlements and per-person shares are deleted).
+- New "Versements" tab: what each person deposits on the joint account, the month's planned budget split by the frozen income ratio.
+- Budget file (seed JSON): `payer`, `split` and `defaultSplitMode` are no longer used (ignored if present).
+- Removed the `sensor.budget_balance_owed` Home Assistant sensor; the iOS Shortcut no longer takes `payer` or `split`.
+- CSV export no longer has the `paye_par` and `repartition` columns (ignored on import).
+
 ## 0.1.1
 
 - New Home Assistant sensors: budget consumed (%), end-of-month projection, categories over budget.

@@ -3,13 +3,10 @@ import {
   confirmExpenseSchema,
   expenseInputSchema,
   expenseQuerySchema,
-  monthKeySchema,
-  settlementCreateSchema,
   type TagSummaryRow,
 } from '@budget/shared';
-import { thisMonth, type AppContext } from '../context.js';
+import type { AppContext } from '../context.js';
 import { actorOf, parse } from '../http.js';
-import { buildBalance, createSettlement, deleteSettlement } from '../services/balance.js';
 import {
   confirmExpense,
   createExpense,
@@ -67,18 +64,4 @@ export function expenseRoutes(app: FastifyInstance, ctx: AppContext): void {
     return [...byTag.values()].sort((a, b) => b.totalCents - a.totalCents);
   });
 
-  app.get('/api/balance', async (req) => {
-    const query = req.query as { month?: string };
-    const month = query.month ? parse(monthKeySchema, query.month) : thisMonth(ctx);
-    return buildBalance(db, month);
-  });
-
-  app.post('/api/settlements', async (req, reply) =>
-    reply.status(201).send(createSettlement(db, parse(settlementCreateSchema, req.body))),
-  );
-
-  app.delete<{ Params: { id: string } }>('/api/settlements/:id', async (req, reply) => {
-    deleteSettlement(db, req.params.id);
-    return reply.status(204).send();
-  });
 }

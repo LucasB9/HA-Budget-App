@@ -67,14 +67,11 @@ export async function categoryByName(env: TestEnv, name: string): Promise<Catego
   return found;
 }
 
-export function expenseBody(overrides: Partial<ExpenseInput> & Pick<ExpenseInput, 'categoryId' | 'payerId'>): ExpenseInput {
+export function expenseBody(overrides: Partial<ExpenseInput> & Pick<ExpenseInput, 'categoryId'>): ExpenseInput {
   return {
     date: '2026-10-15',
     amountCents: 10000,
     subcategoryId: null,
-    splitMode: 'income',
-    singleId: null,
-    customBp: null,
     tags: [],
     note: '',
     ...overrides,

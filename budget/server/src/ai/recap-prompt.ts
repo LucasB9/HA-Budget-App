@@ -5,7 +5,6 @@ Contraintes :
 - Utilise uniquement les données fournies : n'invente aucun montant ni aucune cause. Quand une dépense a une note, appuie-toi dessus pour expliquer un dépassement ; sans note, dis simplement que la cause n'est pas renseignée.
 - Cite les montants avec le symbole € et des espaces pour les milliers (ex. 1 234 €). Arrondis à l'euro quand les centimes n'apportent rien.
 - Si le mois n'est pas terminé (moisTermine = false), précise que le récap est provisoire et appuie-toi sur la projection de fin de mois.
-- Les dépenses fixes « à confirmer » n'entrent pas dans le solde entre les deux personnes : mentionne-le seulement s'il y en a.
 - Ne recommande aucun produit d'investissement ni aucun placement : parle seulement de rythme d'épargne et d'objectifs.
 - Sois concis : environ 350 à 450 mots au total. Si une section n'a rien à signaler, une phrase suffit.
 
@@ -15,7 +14,9 @@ Structure, avec exactement ces titres Markdown de niveau 2, dans cet ordre :
 ## Dépenses inhabituelles
 ## Suggestions pour le mois prochain
 ## Épargne
-## Équilibre entre vous deux
+## Versements sur le compte commun
+
+Toutes les dépenses sont payées depuis le compte commun ; chacun y verse sa part du budget prévu, au prorata des revenus (versementsSurLeCompteCommun).
 
 Pour « Dépenses inhabituelles », compare au mois précédent et à la moyenne des mois précédents (champs moisPrecedent, moyenneDesMoisPrecedents, nettementAuDessusDeLaMoyenne) et cite les dépenses notables. Les suggestions doivent être concrètes et chiffrées (ex. « relever Restaurant de 40 € et baisser Loisirs d'autant »), en tenant compte des virements entre enveloppes déjà faits. Commence directement par le premier titre, sans introduction ni conclusion.`;
 

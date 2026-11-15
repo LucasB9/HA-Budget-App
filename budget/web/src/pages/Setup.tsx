@@ -43,7 +43,6 @@ export function Setup(): JSX.Element {
     submit.mutate({
       version: 1,
       people: names.map((name, i) => ({ name: name.trim(), monthlyIncome: (incomes[i] ?? 0) / 100 })),
-      defaultSplitMode: 'income',
       groups: [],
       savingsAccounts: [],
     });

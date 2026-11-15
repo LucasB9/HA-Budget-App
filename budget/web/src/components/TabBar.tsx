@@ -18,9 +18,9 @@ export function TabBar(): JSX.Element {
         <NavLink to="/ajouter" className="tab-add" aria-label="Ajouter une dépense">
           +
         </NavLink>
-        <NavLink to="/solde" className={linkClass}>
+        <NavLink to="/revenus" className={linkClass}>
           <IconBalance />
-          Solde
+          Versements
         </NavLink>
         <NavLink to="/plus" className={linkClass}>
           <IconMore />

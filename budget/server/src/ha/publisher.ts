@@ -1,6 +1,4 @@
-import { formatEur } from '@budget/shared';
 import { thisMonth, type AppContext } from '../context.js';
-import { buildBalance } from '../services/balance.js';
 import { buildDashboard } from '../services/dashboard.js';
 import { monthExists } from '../services/months.js';
 import { listPeople } from '../services/people.js';
@@ -50,9 +48,6 @@ export function createHaPublisher(
       const month = thisMonth(ctx);
       if (listPeople(ctx.db).length === 0 || !monthExists(ctx.db, month)) return;
       const dash = buildDashboard(ctx, month);
-      const balance = buildBalance(ctx.db, month);
-      const names = new Map(listPeople(ctx.db).map((p) => [p.id, p.name]));
-      const debt = balance.overallBalance.debt;
       const categories = dash.groups.flatMap((g) => g.categories);
       // Imprévus has no budget by design, so it would always look "over": it is reported on its own.
       const over = categories.filter((c) => c.status === 'over' && !c.isSystem);
@@ -74,18 +69,6 @@ export function createHaPublisher(
           friendly_name: 'Dépenses du mois',
           unit_of_measurement: '€',
           device_class: 'monetary',
-        }),
-        client.setState('sensor.budget_balance_owed', debt ? eur(debt.amountCents) : 0, {
-          ...base,
-          friendly_name: 'Solde à rembourser',
-          unit_of_measurement: '€',
-          device_class: 'monetary',
-          icon: 'mdi:scale-balance',
-          debtor: debt ? names.get(debt.debtorId) : null,
-          creditor: debt ? names.get(debt.creditorId) : null,
-          summary: debt
-            ? `${names.get(debt.debtorId)} doit ${formatEur(debt.amountCents)} à ${names.get(debt.creditorId)}`
-            : 'À jour',
         }),
         client.setState('sensor.budget_spent_percent', spentPercent, {
           ...base,

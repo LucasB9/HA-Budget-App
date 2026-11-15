@@ -1,17 +1,15 @@
 import {
   addMonths,
   formatMonthFr,
-  ratioFromWeights,
   type Cents,
   type DashboardCategory,
   type ExpenseDto,
   type MonthKey,
 } from '@budget/shared';
 import { today, type AppContext } from '../context.js';
-import { buildBalance } from '../services/balance.js';
 import { buildDashboard } from '../services/dashboard.js';
 import { listExpenses } from '../services/expenses.js';
-import { getWeights, listMonthKeys, monthExists } from '../services/months.js';
+import { getMonthDto, listMonthKeys, monthExists } from '../services/months.js';
 import { listPeople } from '../services/people.js';
 import { buildSavingsOverview } from '../services/savings.js';
 import { getCatalog } from '../services/catalog.js';
@@ -54,19 +52,6 @@ function previousSpend(ctx: AppContext, month: MonthKey): Map<string, PreviousSp
   return result;
 }
 
-function splitLabel(e: ExpenseDto, names: Map<string, string>): string {
-  switch (e.splitMode) {
-    case 'income':
-      return 'au prorata des revenus';
-    case 'equal':
-      return '50/50';
-    case 'single':
-      return `100 % ${names.get(e.singleId ?? '') ?? ''}`.trim();
-    case 'custom':
-      return 'pourcentages personnalisés';
-  }
-}
-
 function categoryEntry(
   c: DashboardCategory,
   groupName: string,
@@ -102,13 +87,12 @@ function categoryEntry(
 
 /**
  * The aggregated data sent to the model. Only what the recap needs: budget vs spent per category,
- * notable expenses with their notes and tags, savings movements and the balance between the two
- * people. Never identifiers, account numbers or bank details.
+ * notable expenses with their notes and tags, savings movements and what each person deposits on
+ * the joint account. Never identifiers, account numbers or bank details.
  */
 export function buildRecapPayload(ctx: AppContext, month: MonthKey): Record<string, unknown> {
   const { db } = ctx;
   const people = listPeople(db);
-  const names = new Map(people.map((p) => [p.id, p.name]));
   const dash = buildDashboard(ctx, month);
   const history = previousSpend(ctx, month);
   const catalogNames = new Map(getCatalog(db).flatMap((g) => g.categories.map((c) => [c.id, c.name] as const)));
@@ -124,8 +108,6 @@ export function buildRecapPayload(ctx: AppContext, month: MonthKey): Record<stri
       .filter(Boolean)
       .join(' › '),
     montant: eur(e.amountCents),
-    payePar: names.get(e.payerId) ?? '',
-    repartition: splitLabel(e, names),
     ...(e.note ? { note: e.note } : {}),
     ...(e.tags.length > 0 ? { tags: e.tags } : {}),
   });
@@ -147,12 +129,7 @@ export function buildRecapPayload(ctx: AppContext, month: MonthKey): Record<stri
     }
   }
 
-  const weights = monthExists(db, month) ? getWeights(db, month) : {};
-  const ratio = ratioFromWeights(weights, people.map((p) => p.id));
-  const balance = buildBalance(db, month);
-  const describeDebt = (debt: typeof balance.monthBalance.debt): string | null =>
-    debt ? `${names.get(debt.debtorId)} doit ${eur(debt.amountCents)} € à ${names.get(debt.creditorId)}` : null;
-  const settlementsOfMonth = balance.settlements.filter((s) => s.date.startsWith(month));
+  const monthDto = monthExists(db, month) ? getMonthDto(db, month) : null;
 
   const savings = buildSavingsOverview(ctx);
   const point = savings.series.find((p) => p.month === month);
@@ -168,7 +145,7 @@ export function buildRecapPayload(ctx: AppContext, month: MonthKey): Record<stri
     ...(monthIsOver ? {} : { dateDuJour: todayIso }),
     foyer: {
       personnes: people.map((p) => p.name),
-      repartitionSelonLesRevenusEnPourcent: Object.fromEntries(people.map((p) => [p.name, pct(ratio[p.id] ?? 0)])),
+      repartitionSelonLesRevenusEnPourcent: Object.fromEntries(people.map((p) => [p.name, pct(monthDto?.ratio[p.id] ?? 0)])),
     },
     totaux: {
       revenusDuFoyer: eur(dash.totals.income),
@@ -219,15 +196,6 @@ export function buildRecapPayload(ctx: AppContext, month: MonthKey): Record<stri
           }
         : null,
     },
-    equilibreEntreLesDeux: {
-      soldeDuMois: describeDebt(balance.monthBalance.debt) ?? 'à jour',
-      soldeGlobal: describeDebt(balance.overallBalance.debt) ?? 'à jour',
-      remboursementsDuMois: settlementsOfMonth.map((s) => ({
-        de: names.get(s.fromId),
-        a: names.get(s.toId),
-        montant: eur(s.amountCents),
-      })),
-      depensesFixesAConfirmerNonComptees: { nombre: balance.pendingCount, total: eur(balance.pendingCents) },
-    },
+    versementsSurLeCompteCommun: Object.fromEntries(people.map((p) => [p.name, eur(monthDto?.deposits[p.id] ?? 0)])),
   };
 }

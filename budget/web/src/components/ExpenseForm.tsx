@@ -1,26 +1,10 @@
-import { useMemo, useState } from 'react';
-import {
-  computeShares,
-  formatEur,
-  formatPercent,
-  monthOfDate,
-  type Cents,
-  type ExpenseDto,
-  type ExpenseInput,
-  type SplitMode,
-} from '@budget/shared';
+import { useState } from 'react';
+import type { Cents, ExpenseDto, ExpenseInput } from '@budget/shared';
 import { api } from '../lib/api';
 import { useApp } from '../lib/app-context';
 import { readRecentCategories, rememberCategory } from '../lib/format';
-import { useAction, useMonthDto, useTags } from '../lib/queries';
-import { ConfirmSheet, Field, MoneyInput, Segmented } from './ui';
-
-const SPLIT_OPTIONS: { value: SplitMode; label: string }[] = [
-  { value: 'income', label: 'Revenus' },
-  { value: 'equal', label: '50/50' },
-  { value: 'single', label: '100 %' },
-  { value: 'custom', label: 'Perso' },
-];
+import { useAction, useTags } from '../lib/queries';
+import { ConfirmSheet, Field, MoneyInput } from './ui';
 
 function TagInput({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }): JSX.Element {
   const [draft, setDraft] = useState('');
@@ -77,54 +61,18 @@ export function ExpenseForm({
   initialCategoryId?: string;
   onDone: () => void;
 }): JSX.Element {
-  const { session, people, me, catalog, categoryLabel } = useApp();
-  const [first, second] = people;
-  const defaultSplit: SplitMode = session.settings.defaultSplitMode;
+  const { session, catalog, categoryLabel } = useApp();
 
   const [amount, setAmount] = useState<Cents | null>(expense?.amountCents ?? null);
   const [categoryId, setCategoryId] = useState(expense?.categoryId ?? initialCategoryId ?? '');
   const [subcategoryId, setSubcategoryId] = useState<string | null>(expense?.subcategoryId ?? null);
   const [date, setDate] = useState(expense?.date ?? session.today);
-  const [payerId, setPayerId] = useState(expense?.payerId ?? me?.id ?? first?.id ?? '');
-  const [splitMode, setSplitMode] = useState<SplitMode>(expense?.splitMode ?? defaultSplit);
-  const [singleId, setSingleId] = useState(expense?.singleId ?? payerId);
-  const [customPct, setCustomPct] = useState(
-    String(expense?.customBp && first ? (expense.customBp[first.id] ?? 5000) / 100 : 50),
-  );
   const [tags, setTags] = useState<string[]>(expense?.tags ?? []);
   const [note, setNote] = useState(expense?.note ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const selectedCategory = catalog.flatMap((g) => g.categories).find((c) => c.id === categoryId);
   const activeSubs = selectedCategory?.subcategories.filter((s) => !s.archived || s.id === subcategoryId) ?? [];
-
-  const month = monthOfDate(date);
-  const monthDto = useMonthDto(month);
-  const fallbackDto = useMonthDto(session.currentMonth);
-  const weights = (monthDto.data ?? fallbackDto.data)?.weights;
-
-  const customBp = useMemo(() => {
-    const pct = Math.min(100, Math.max(0, Number(customPct.replace(',', '.')) || 0));
-    const bp = Math.round(pct * 100);
-    return first && second ? { [first.id]: bp, [second.id]: 10000 - bp } : null;
-  }, [customPct, first, second]);
-
-  const preview = useMemo(() => {
-    if (!amount || amount <= 0 || !first || !second || !payerId) return null;
-    try {
-      return computeShares({
-        mode: splitMode,
-        amountCents: amount,
-        payerId,
-        personIds: [first.id, second.id],
-        ...(weights ? { incomeWeights: weights } : {}),
-        ...(splitMode === 'single' ? { singleId } : {}),
-        ...(splitMode === 'custom' && customBp ? { customBp } : {}),
-      });
-    } catch {
-      return null;
-    }
-  }, [amount, splitMode, payerId, weights, singleId, customBp, first, second]);
 
   const save = useAction(
     (input: ExpenseInput) => (expense ? api.put(`/expenses/${expense.id}`, input) : api.post('/expenses', input)),
@@ -142,7 +90,7 @@ export function ExpenseForm({
     catalog.some((g) => g.categories.some((c) => c.id === r.categoryId && !c.archived)),
   );
 
-  const valid = amount !== null && amount > 0 && categoryId !== '' && payerId !== '';
+  const valid = amount !== null && amount > 0 && categoryId !== '';
 
   const submit = (): void => {
     if (!valid || amount === null) return;
@@ -152,10 +100,6 @@ export function ExpenseForm({
       amountCents: amount,
       categoryId,
       subcategoryId,
-      payerId,
-      splitMode,
-      singleId: splitMode === 'single' ? singleId : null,
-      customBp: splitMode === 'custom' ? customBp : null,
       tags,
       note,
     });
@@ -245,45 +189,6 @@ export function ExpenseForm({
         <Field label="Date">
           <input className="input" type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
         </Field>
-      </div>
-
-      <div className="card stack">
-        <Field label="Payé par" group>
-          <Segmented
-            label="Payé par"
-            value={payerId}
-            onChange={setPayerId}
-            options={people.map((p) => ({ value: p.id, label: p.name }))}
-          />
-        </Field>
-
-        <Field label="Répartition" group>
-          <Segmented label="Répartition" value={splitMode} onChange={setSplitMode} options={SPLIT_OPTIONS} />
-        </Field>
-
-        {splitMode === 'single' ? (
-          <Field label="Dépense de" group>
-            <Segmented
-              label="Dépense de"
-              value={singleId}
-              onChange={setSingleId}
-              options={people.map((p) => ({ value: p.id, label: p.name }))}
-            />
-          </Field>
-        ) : null}
-
-        {splitMode === 'custom' && first && second ? (
-          <Field label={`Part de ${first.name} (%) — ${second.name} : ${(100 - (Number(customPct.replace(',', '.')) || 0)).toFixed(1).replace('.0', '')} %`}>
-            <input className="input" inputMode="decimal" value={customPct} onChange={(e) => setCustomPct(e.target.value)} />
-          </Field>
-        ) : null}
-
-        {preview && first && second ? (
-          <p className="muted small num" aria-live="polite">
-            {first.name} {formatEur(preview[first.id] ?? 0)} · {second.name} {formatEur(preview[second.id] ?? 0)}
-            {splitMode === 'income' && weights ? ` (${formatPercent((preview[first.id] ?? 0) / (amount ?? 1))} / ${formatPercent((preview[second.id] ?? 0) / (amount ?? 1))})` : ''}
-          </p>
-        ) : null}
       </div>
 
       <div className="card stack">

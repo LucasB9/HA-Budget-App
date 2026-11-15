@@ -15,15 +15,16 @@ const TABLES = [
   'budget_lines',
   'envelope_transfers',
   'expenses',
-  'expense_shares',
   'tags',
   'expense_tags',
   'fixed_generated',
-  'settlements',
   'savings_accounts',
   'savings_entries',
   'recaps',
 ] as const;
+
+/** Tables of older schemas that no longer exist: their rows are ignored on restore. */
+const REMOVED_TABLES: readonly string[] = ['expense_shares', 'settlements'];
 
 export const BACKUP_FORMAT = 'household-budget-backup';
 
@@ -69,7 +70,7 @@ export function restoreBackup(db: Db, backup: Backup, dbPath: string): RestoreRe
     );
   }
   for (const name of Object.keys(backup.tables)) {
-    if (!(TABLES as readonly string[]).includes(name)) throw badRequest(`Table inconnue dans la sauvegarde : ${name}`, 'backup_invalid');
+    if (!(TABLES as readonly string[]).includes(name) && !REMOVED_TABLES.includes(name)) throw badRequest(`Table inconnue dans la sauvegarde : ${name}`, 'backup_invalid');
   }
 
   let safetyCopy: string | null = null;

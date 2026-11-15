@@ -140,7 +140,7 @@ export function Home(): JSX.Element {
           ) : null}
           {monthDto.data?.ratioStale ? (
             <Link className="banner banner-info" to={`/revenus?m=${month}`}>
-              Les revenus ont changé : le ratio de répartition de ce mois n'a pas été recalculé ›
+              Les revenus ont changé : le ratio des versements de ce mois n'a pas été recalculé ›
             </Link>
           ) : null}
 

@@ -29,7 +29,7 @@ async function setup(ai: AiClient | null, now = '2026-10-15T10:00:00Z'): Promise
 
 async function spend(env: TestEnv, name: string, amountCents: number, date: string, extra: object = {}): Promise<ExpenseDto> {
   const c = await categoryByName(env, name);
-  const res = await api<ExpenseDto>(env, 'POST', '/api/expenses', expenseBody({ categoryId: c.id, payerId: 'p1', amountCents, date, ...extra }));
+  const res = await api<ExpenseDto>(env, 'POST', '/api/expenses', expenseBody({ categoryId: c.id, amountCents, date, ...extra }));
   expect(res.status).toBe(201);
   return res.body;
 }
@@ -73,7 +73,7 @@ describe('generating a recap', () => {
     const req = ai.requests[0];
     expect(req?.model).toBe('claude-opus-5-5');
     expect(req?.maxTokens).toBeGreaterThanOrEqual(4000);
-    for (const title of ['Ce qui s\'est bien passé', 'Catégories au-dessus du budget', 'Dépenses inhabituelles', 'Suggestions pour le mois prochain', 'Épargne']) {
+    for (const title of ['Ce qui s\'est bien passé', 'Catégories au-dessus du budget', 'Dépenses inhabituelles', 'Suggestions pour le mois prochain', 'Épargne', 'Versements sur le compte commun']) {
       expect(req?.system).toContain(`## ${title}`);
     }
   });
@@ -128,12 +128,12 @@ describe('data sent to the model', () => {
     const payload = sentPayload(ai) as {
       mois: string;
       categories: { categorie: string; budgetPrevu: number; depense: number; reste: number; statut: string }[];
-      depensesNotables: { categorie: string; montant: number; note?: string; tags?: string[]; payePar: string }[];
+      depensesNotables: { categorie: string; montant: number; note?: string; tags?: string[] }[];
       tags: { tag: string; total: number }[];
     };
     expect(payload.mois).toBe('octobre 2026');
     expect(payload.categories.find((c) => c.categorie === 'Courses')).toMatchObject({ budgetPrevu: 400, depense: 450, reste: -50, statut: 'budget atteint ou dépassé' });
-    expect(payload.depensesNotables[0]).toMatchObject({ categorie: 'Courses', montant: 450, note: 'fête des voisins', tags: ['fête'], payePar: 'Alex' });
+    expect(payload.depensesNotables[0]).toMatchObject({ categorie: 'Courses', montant: 450, note: 'fête des voisins', tags: ['fête'] });
     expect(payload.tags).toEqual([{ tag: 'fête', total: 450, nombreDeDepenses: 1 }]);
   });
 
@@ -164,24 +164,24 @@ describe('data sent to the model', () => {
     expect(payload.depensesNotables.map((e) => e.categorie)).toEqual(['Courses']);
   });
 
-  it('includes savings and the balance between the two people', async () => {
+  it('includes savings and what each person deposits on the joint account', async () => {
     const ai = fakeAi();
     const env = await setup(ai);
     const livret = (await api<{ accounts: { id: string; name: string }[] }>(env, 'GET', '/api/savings')).body.accounts.find((a) => a.name === 'Livret A');
     await api(env, 'PUT', '/api/savings/entries', { accountId: livret?.id, month: '2026-10', contributionCents: 100000, balanceCents: 250000, note: 'prime' });
-    await spend(env, 'Courses', 10000, '2026-10-12', { splitMode: 'equal' });
+    await spend(env, 'Courses', 10000, '2026-10-12');
     await api(env, 'POST', '/api/recaps', { month: '2026-10' });
 
     const payload = sentPayload(ai) as {
       epargne: { versementsDuMois: number; tauxDEpargneEnPourcent: number; comptes: Record<string, unknown>[] };
-      equilibreEntreLesDeux: { soldeDuMois: string; depensesFixesAConfirmerNonComptees: { nombre: number } };
+      versementsSurLeCompteCommun: Record<string, number>;
       foyer: { repartitionSelonLesRevenusEnPourcent: Record<string, number> };
     };
     expect(payload.epargne.versementsDuMois).toBe(1000);
     expect(payload.epargne.tauxDEpargneEnPourcent).toBe(25);
     expect(payload.epargne.comptes.find((c) => c.nom === 'Livret A')).toMatchObject({ versementDuMois: 1000, soldeFinDeMois: 2500, note: 'prime' });
-    expect(payload.equilibreEntreLesDeux.soldeDuMois).toBe('Sam doit 50 € à Alex');
-    expect(payload.equilibreEntreLesDeux.depensesFixesAConfirmerNonComptees.nombre).toBe(5);
+    // 2410 € planned, split 75 / 25
+    expect(payload.versementsSurLeCompteCommun).toEqual({ Alex: 1807.5, Sam: 602.5 });
     expect(payload.foyer.repartitionSelonLesRevenusEnPourcent).toEqual({ Alex: 75, Sam: 25 });
   });
 
@@ -195,7 +195,7 @@ describe('data sent to the model', () => {
     expect(sent).not.toContain(expense.id);
     expect(sent).not.toContain(category.id);
     expect(sent).not.toContain('sk-test-secret');
-    expect(sent).not.toMatch(/"(id|accountId|categoryId|payerId)"/);
+    expect(sent).not.toMatch(/"(id|accountId|categoryId)"/);
   });
 
   it('marks an unfinished month as provisional and projects its end', async () => {

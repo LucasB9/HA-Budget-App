@@ -6,7 +6,6 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import type {
-  BalanceDto,
   DashboardDto,
   ExpenseDto,
   GroupDto,
@@ -47,7 +46,6 @@ export interface ExpenseFiltersState {
   month?: string;
   categoryId?: string;
   tag?: string;
-  personId?: string;
   q?: string;
   status?: 'pending' | 'confirmed';
 }
@@ -57,10 +55,6 @@ export function useExpenses(filters: ExpenseFiltersState): UseQueryResult<Expens
     queryKey: ['expenses', filters],
     queryFn: () => api.get<ExpenseDto[]>(`/expenses${qs({ ...filters })}`),
   });
-}
-
-export function useBalance(month: string): UseQueryResult<BalanceDto> {
-  return useQuery({ queryKey: ['balance', month], queryFn: () => api.get<BalanceDto>(`/balance?month=${month}`) });
 }
 
 export function useTags(): UseQueryResult<{ name: string; count: number }[]> {

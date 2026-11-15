@@ -38,7 +38,7 @@ describe('Home Assistant sensors', () => {
   it('publishes the current month values', async () => {
     const env = await setup();
     const food = await categoryByName(env, 'Courses');
-    await api(env, 'POST', '/api/expenses', expenseBody({ categoryId: food.id, payerId: 'p1', amountCents: 10000, splitMode: 'equal' }));
+    await api(env, 'POST', '/api/expenses', expenseBody({ categoryId: food.id, amountCents: 10000 }));
     const pending = (await api<ExpenseDto[]>(env, 'GET', '/api/expenses?status=pending')).body;
     for (const e of pending) await api(env, 'POST', `/api/expenses/${e.id}/confirm`, {});
 
@@ -46,7 +46,6 @@ describe('Home Assistant sensors', () => {
     await createHaPublisher(env.ctx, ha).publishNow();
 
     expect(ha.calls.map((c) => c.entityId).sort()).toEqual([
-      'sensor.budget_balance_owed',
       'sensor.budget_over_budget_categories',
       'sensor.budget_pending_expenses',
       'sensor.budget_projected',
@@ -59,9 +58,6 @@ describe('Home Assistant sensors', () => {
     expect(latest(ha, 'sensor.budget_spent')?.state).toBe(1280);
     expect(latest(ha, 'sensor.budget_remaining')).toMatchObject({ state: 1130, attributes: { unit_of_measurement: '€', month: '2026-10' } });
     expect(latest(ha, 'sensor.budget_pending_expenses')?.state).toBe(0);
-    const owed = latest(ha, 'sensor.budget_balance_owed');
-    expect(owed).toMatchObject({ state: 320, attributes: { debtor: 'Sam', creditor: 'Alex' } });
-    expect(plain(owed?.attributes.summary)).toBe('Sam doit 320,00 € à Alex');
     expect(latest(ha, 'sensor.budget_savings_rate')?.state).toBe(0);
     // 1280 spent of a 2410 budget
     expect(latest(ha, 'sensor.budget_spent_percent')?.state).toBe(53.1);
@@ -72,8 +68,8 @@ describe('Home Assistant sensors', () => {
     const env = await setup();
     const food = await categoryByName(env, 'Courses');
     const imprevus = (await api<{ categories: { id: string; isSystem: boolean }[] }[]>(env, 'GET', '/api/catalog')).body.flatMap((g) => g.categories).find((c) => c.isSystem);
-    await api(env, 'POST', '/api/expenses', expenseBody({ categoryId: food.id, payerId: 'p1', amountCents: 45000 }));
-    await api(env, 'POST', '/api/expenses', expenseBody({ categoryId: imprevus?.id ?? '', payerId: 'p1', amountCents: 2000 }));
+    await api(env, 'POST', '/api/expenses', expenseBody({ categoryId: food.id, amountCents: 45000 }));
+    await api(env, 'POST', '/api/expenses', expenseBody({ categoryId: imprevus?.id ?? '', amountCents: 2000 }));
     const ha = fakeHa();
     await createHaPublisher(env.ctx, ha).publishNow();
     expect(latest(ha, 'sensor.budget_over_budget_categories')).toMatchObject({
@@ -82,11 +78,10 @@ describe('Home Assistant sensors', () => {
     });
   });
 
-  it('reports a settled balance', async () => {
+  it('counts the fixed expenses still to confirm', async () => {
     const env = await setup();
     const ha = fakeHa();
     await createHaPublisher(env.ctx, ha).publishNow();
-    expect(latest(ha, 'sensor.budget_balance_owed')).toMatchObject({ state: 0, attributes: { summary: 'À jour', debtor: null } });
     expect(latest(ha, 'sensor.budget_pending_expenses')?.state).toBe(5);
   });
 
@@ -114,7 +109,7 @@ describe('Home Assistant sensors', () => {
     publisher.schedule();
     expect(ha.calls).toHaveLength(0);
     await sleep(80);
-    expect(ha.calls).toHaveLength(8);
+    expect(ha.calls).toHaveLength(7);
   });
 
   it('republishes after a successful change, but not after a read or a failed change', async () => {
@@ -134,7 +129,7 @@ describe('Home Assistant sensors', () => {
     expect(ha.calls.length).toBe(afterSeed);
 
     const food = (await app.inject({ method: 'GET', url: '/api/catalog' })).json<{ categories: { id: string; name: string }[] }[]>().flatMap((g) => g.categories).find((c) => c.name === 'Courses');
-    await post('/api/expenses', expenseBody({ categoryId: food?.id ?? '', payerId: 'p1' }));
+    await post('/api/expenses', expenseBody({ categoryId: food?.id ?? '' }));
     await sleep(60);
     expect(ha.calls.length).toBeGreaterThan(afterSeed);
   });
@@ -178,27 +173,26 @@ describe('iOS Shortcut endpoint', () => {
 
   it('creates an expense from a name and a decimal-comma amount', async () => {
     const env = await withToken();
-    const res = await send(env, { amount: '42,50', category: 'courses', payer: 'sam', note: 'via raccourci', tags: 'bio, vrac' });
+    const res = await send(env, { amount: '42,50', category: 'courses', note: 'via raccourci', tags: 'bio, vrac' });
     expect(res.statusCode).toBe(201);
-    expect(plain(res.json<{ summary: string }>().summary)).toBe('42,50 € · Courses · payé par Sam');
+    expect(plain(res.json<{ summary: string }>().summary)).toBe('42,50 € · Courses');
 
     const [expense] = (await api<ExpenseDto[]>(env, 'GET', '/api/expenses?q=raccourci')).body;
-    expect(expense).toMatchObject({ amountCents: 4250, payerId: 'p2', splitMode: 'income', tags: ['bio', 'vrac'], createdBy: 'raccourci', status: 'confirmed' });
+    expect(expense).toMatchObject({ amountCents: 4250, tags: ['bio', 'vrac'], createdBy: 'raccourci', status: 'confirmed' });
   });
 
-  it('defaults to today, the first person and the household split', async () => {
+  it('defaults to today', async () => {
     const env = await withToken();
     await send(env, { amount: 12, category: 'Loisirs' });
     const [expense] = (await api<ExpenseDto[]>(env, 'GET', '/api/expenses?q=Loisirs')).body;
-    expect(expense).toMatchObject({ date: '2026-10-15', payerId: 'p1', amountCents: 1200 });
+    expect(expense).toMatchObject({ date: '2026-10-15', amountCents: 1200 });
   });
 
-  it('matches a unique partial category name and supports a personal split', async () => {
+  it('matches a unique partial category name and ignores the former payer and split fields', async () => {
     const env = await withToken();
-    const res = await send(env, { amount: 5, category: 'electr', split: 'personal', payer: 'Sam' });
+    const res = await send(env, { amount: 5, category: 'electr', split: 'personal', payer: 'Zoé' });
+    expect(res.statusCode).toBe(201);
     expect(res.json<{ summary: string }>().summary).toContain('Électricité');
-    const [expense] = (await api<ExpenseDto[]>(env, 'GET', '/api/expenses?q=Électricité&status=confirmed')).body;
-    expect(expense).toMatchObject({ splitMode: 'single', singleId: 'p2', payerId: 'p2' });
   });
 
   it('files an unknown category under Imprévus and says so', async () => {
@@ -209,19 +203,17 @@ describe('iOS Shortcut endpoint', () => {
     expect(res.json<{ summary: string }>().summary).toContain('Licorne');
   });
 
-  it('rejects an invalid amount, date or payer', async () => {
+  it('rejects an invalid amount or date', async () => {
     const env = await withToken();
     expect((await send(env, { amount: 'beaucoup' })).statusCode).toBe(400);
     expect((await send(env, { amount: 0 })).statusCode).toBe(400);
     expect((await send(env, { amount: 5, date: 'hier' })).statusCode).toBe(400);
-    expect((await send(env, { amount: 5, payer: 'Zoé' })).statusCode).toBe(400);
   });
 
-  it('lists the names to offer in a Shortcut menu', async () => {
+  it('lists the category names to offer in a Shortcut menu', async () => {
     const env = await withToken();
     const res = await env.app.inject({ method: 'GET', url: '/api/shortcut/options', headers: { authorization: 'Bearer tok-123' } });
-    const body = res.json<{ categories: string[]; people: string[] }>();
-    expect(body.people).toEqual(['Alex', 'Sam']);
+    const body = res.json<{ categories: string[] }>();
     expect(body.categories).toContain('Courses');
     expect(body.categories).not.toContain('Imprévus');
   });

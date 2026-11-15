@@ -2,27 +2,20 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { addMonths, isMonthKey, type ExpenseDto } from '@budget/shared';
 import { ExpenseForm } from '../components/ExpenseForm';
-import { EmptyState, ErrorBox, Loading, Money, Segmented, Sheet } from '../components/ui';
+import { EmptyState, ErrorBox, Loading, Money, Sheet } from '../components/ui';
 import { api } from '../lib/api';
 import { useApp } from '../lib/app-context';
 import { formatDayFr } from '../lib/format';
 import { useAction, useExpenses, useTags, type ExpenseFiltersState } from '../lib/queries';
 
-const SPLIT_LABEL = { income: '', equal: '50/50', single: '100 %', custom: 'Perso' } as const;
-
 function ExpenseRow({ e, onOpen }: { e: ExpenseDto; onOpen: () => void }): JSX.Element {
-  const { personName, categoryName } = useApp();
+  const { categoryName } = useApp();
   const confirm = useAction(() => api.post(`/expenses/${e.id}/confirm`), { success: 'Dépense confirmée' });
-  const splitLabel = SPLIT_LABEL[e.splitMode];
   return (
     <div className="row" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(ev) => ev.key === 'Enter' && onOpen()}>
       <div className="row-main">
         <div className="row-title">{categoryName(e.categoryId, e.subcategoryId)}</div>
-        <div className="row-sub">
-          {personName(e.payerId)}
-          {splitLabel ? ` · ${splitLabel}` : ''}
-          {e.note ? ` · ${e.note}` : ''}
-        </div>
+        {e.note ? <div className="row-sub">{e.note}</div> : null}
         {e.tags.length > 0 || e.status === 'pending' ? (
           <div className="chips" style={{ marginTop: 4 }}>
             {e.status === 'pending' ? <span className="badge badge-warn">à confirmer</span> : null}
@@ -57,7 +50,7 @@ function ExpenseRow({ e, onOpen }: { e: ExpenseDto; onOpen: () => void }): JSX.E
 }
 
 export function Expenses(): JSX.Element {
-  const { session, people, catalog } = useApp();
+  const { session, catalog } = useApp();
   const [params, setParams] = useSearchParams();
   const rawMonth = params.get('m');
   const allMonths = rawMonth === 'all';
@@ -67,7 +60,6 @@ export function Expenses(): JSX.Element {
     ...(allMonths ? {} : { month }),
     ...(params.get('cat') ? { categoryId: params.get('cat') as string } : {}),
     ...(params.get('tag') ? { tag: params.get('tag') as string } : {}),
-    ...(params.get('p') ? { personId: params.get('p') as string } : {}),
     ...(params.get('q') ? { q: params.get('q') as string } : {}),
     ...(params.get('status') === 'pending' ? { status: 'pending' as const } : {}),
   };
@@ -144,12 +136,6 @@ export function Expenses(): JSX.Element {
             ))}
           </select>
         </div>
-        <Segmented
-          label="Payeur"
-          value={params.get('p') ?? ''}
-          onChange={(v) => set('p', v || null)}
-          options={[{ value: '', label: 'Tous' }, ...people.map((p) => ({ value: p.id, label: p.name }))]}
-        />
         <div className="hstack">
           <button className="chip" aria-pressed={params.get('status') === 'pending'} onClick={() => set('status', params.get('status') === 'pending' ? null : 'pending')}>
             À confirmer

@@ -203,4 +203,56 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX recaps_month ON recaps (month, created_at);
     `,
   },
+  {
+    version: 4,
+    name: 'joint-account-only',
+    // Every expense is paid from the joint account: no payer, no split, no settlements.
+    // Tables are rebuilt (SQLite cannot drop a column used by a foreign key); see migrate().
+    sql: `
+      DROP TABLE settlements;
+      DROP TABLE expense_shares;
+      DELETE FROM settings WHERE key = 'defaultSplitMode';
+
+      CREATE TABLE expenses_new (
+        id TEXT PRIMARY KEY,
+        date TEXT NOT NULL,
+        month TEXT NOT NULL REFERENCES months(month),
+        amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+        category_id TEXT NOT NULL REFERENCES categories(id),
+        subcategory_id TEXT REFERENCES subcategories(id),
+        note TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed','pending')),
+        auto INTEGER NOT NULL DEFAULT 0,
+        created_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO expenses_new (id, date, month, amount_cents, category_id, subcategory_id, note, status, auto,
+                                created_by, created_at, updated_at)
+        SELECT id, date, month, amount_cents, category_id, subcategory_id, note, status, auto,
+               created_by, created_at, updated_at FROM expenses;
+      DROP TABLE expenses;
+      ALTER TABLE expenses_new RENAME TO expenses;
+      CREATE INDEX expenses_month ON expenses (month);
+      CREATE INDEX expenses_category ON expenses (category_id);
+      CREATE INDEX expenses_date ON expenses (date);
+
+      CREATE TABLE categories_new (
+        id TEXT PRIMARY KEY,
+        group_id TEXT NOT NULL REFERENCES groups(id),
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('fixed','variable','provision','system')),
+        planned_cents INTEGER NOT NULL DEFAULT 0,
+        rollover INTEGER NOT NULL DEFAULT 0,
+        fixed_day INTEGER NOT NULL DEFAULT 1,
+        archived INTEGER NOT NULL DEFAULT 0,
+        is_system INTEGER NOT NULL DEFAULT 0,
+        position INTEGER NOT NULL
+      );
+      INSERT INTO categories_new (id, group_id, name, kind, planned_cents, rollover, fixed_day, archived, is_system, position)
+        SELECT id, group_id, name, kind, planned_cents, rollover, fixed_day, archived, is_system, position FROM categories;
+      DROP TABLE categories;
+      ALTER TABLE categories_new RENAME TO categories;
+    `,
+  },
 ];
