@@ -39,6 +39,8 @@ commités dans le dépôt Git : gardez-les dans un fichier local (par exemple `s
 
 - **Budget** : chaque catégorie affiche budget, dépensé et reste, avec une alerte douce au-dessus de 80 % et à 100 %.
   Les dépenses fixes et les provisions n'alertent que lorsqu'elles sont dépassées.
+- **Récap** (onglet à côté de « Mois ») : les reports de chaque enveloppe sur le mois, du plus grand au plus petit. Positif : l'enveloppe a
+  de l'avance ; négatif : elle est en retard. En bas : total des avances, total des dépassements et net, repris dans un bandeau cliquable de la vue mensuelle.
 - **Dépenses** : toutes payées depuis le compte commun. Ajout en quelques secondes (montant, catégorie, date).
 - **Versements** : ce que chacun verse sur le compte commun = budget prévu du mois × ratio selon les revenus.
 - **Ratio selon les revenus** : calculé à partir des revenus du mois et **figé** à la création du mois. Modifier les revenus

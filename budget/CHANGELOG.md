@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- New "Récap" tab next to the monthly view: carry of each envelope (positive or negative), sorted, with total advances, total overruns and net.
+- The monthly view shows the net in a clickable banner; the carry line is removed from the category card (its "restant" already includes it).
+
 ## 0.2.1
 
 - Settings › Sauvegarde: "Tout effacer et repartir de zéro" (confirmation word, safety copy kept) to import a new budget file.

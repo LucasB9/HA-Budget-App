@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   carryAfter,
+  carryTotals,
   carryModeFor,
   carrySeries,
   computeEnvelope,
@@ -90,6 +91,21 @@ describe('carry', () => {
     expect(carryModeFor('variable', true)).toBe('positive');
     expect(carryModeFor('variable', false)).toBe('none');
     expect(carryModeFor('fixed', false)).toBe('none');
+  });
+});
+
+describe('carryTotals', () => {
+  it('separates advances, overruns and their net', () => {
+    expect(carryTotals([5000, -2000, 3000, 0, -500])).toEqual({ advances: 8000, overruns: -2500, net: 5500 });
+  });
+
+  it('is zero without any carry', () => {
+    expect(carryTotals([])).toEqual({ advances: 0, overruns: 0, net: 0 });
+    expect(carryTotals([0, 0])).toEqual({ advances: 0, overruns: 0, net: 0 });
+  });
+
+  it('can be negative overall', () => {
+    expect(carryTotals([1000, -4000]).net).toBe(-3000);
   });
 });
 

@@ -68,7 +68,7 @@ export function Recap(): JSX.Element {
   return (
     <div className="page">
       <div className="page-head">
-        <h1 className="page-title">Récap</h1>
+        <h1 className="page-title">Récap IA</h1>
         <MonthSwitcher month={month} onChange={change} />
       </div>
 

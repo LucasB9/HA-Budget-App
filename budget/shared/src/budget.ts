@@ -82,6 +82,20 @@ export function carrySeries(history: readonly CarryStep[], mode: CarryMode): Cen
   return out;
 }
 
+export interface CarryTotals {
+  /** Sum of the positive carries: money set aside ahead of need. */
+  advances: Cents;
+  /** Sum of the negative carries (zero or negative): envelopes that went past what they had. */
+  overruns: Cents;
+  net: Cents;
+}
+
+export function carryTotals(carries: readonly Cents[]): CarryTotals {
+  const advances = carries.filter((c) => c > 0).reduce((sum, c) => sum + c, 0);
+  const overruns = carries.filter((c) => c < 0).reduce((sum, c) => sum + c, 0);
+  return { advances, overruns, net: advances + overruns };
+}
+
 export interface ProjectionInput {
   kind: CategoryKind;
   month: string;

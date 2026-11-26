@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { formatEur, formatPercent, type DashboardCategory, type DashboardGroup } from '@budget/shared';
+import { carryTotals, formatEur, formatPercent, type DashboardCategory, type DashboardGroup } from '@budget/shared';
+import { BudgetTabs } from '../components/BudgetTabs';
 import { CategorySheet } from '../components/CategorySheet';
 import { TransferSheet } from '../components/TransferSheet';
 import { ErrorBox, Loading, Money, MonthSwitcher, Progress } from '../components/ui';
@@ -58,6 +59,7 @@ export function Home(): JSX.Element {
 
   const missing = dash.error instanceof ApiError && dash.error.code === 'month_not_found';
   const data = dash.data;
+  const carry = carryTotals((data?.groups ?? []).flatMap((g) => g.categories.map((c) => c.carryIn)));
 
   return (
     <div className="page">
@@ -65,6 +67,7 @@ export function Home(): JSX.Element {
         <h1 className="page-title">Budget</h1>
         <MonthSwitcher month={month} onChange={setMonth} />
       </div>
+      <BudgetTabs month={month} />
 
       {dash.isLoading ? <Loading /> : null}
       {dash.error && !missing ? <ErrorBox error={dash.error} /> : null}
@@ -136,6 +139,11 @@ export function Home(): JSX.Element {
           {data.imprevusCount > 0 ? (
             <Link className="banner" to={`/depenses?m=${month}&cat=${data.groups.flatMap((g) => g.categories).find((c) => c.isSystem)?.categoryId ?? ''}`}>
               {data.imprevusCount} dépense{data.imprevusCount > 1 ? 's' : ''} en Imprévus ({formatEur(data.imprevusCents)}) à reclasser ›
+            </Link>
+          ) : null}
+          {carry.advances !== 0 || carry.overruns !== 0 ? (
+            <Link className="banner banner-info" to={`/reports?m=${month}`}>
+              Reports : net <Money cents={carry.net} signed /> ›
             </Link>
           ) : null}
           {monthDto.data?.ratioStale ? (

@@ -82,11 +82,6 @@ export function CategorySheet({
               <Money cents={cat.transfersIn - cat.transfersOut} signed />
             </Line>
           ) : null}
-          {cat.carryIn !== 0 ? (
-            <Line label={cat.kind === 'provision' ? 'Provision accumulée' : 'Report du mois précédent'}>
-              <Money cents={cat.carryIn} signed />
-            </Line>
-          ) : null}
           <Line label="Disponible" strong>
             <Money cents={cat.effective} />
           </Line>
